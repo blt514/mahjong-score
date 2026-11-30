@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { GameEvent } from '../domain/events';
+import type { DateDisplay } from '../domain/session';
 import { parseGame, serializeGame, type DialogOrientation, type InputMode, type Prefs } from '../storage/persist';
 import { Dialog } from './Dialog';
 
@@ -12,6 +13,7 @@ export function SettingsDialog({
   onImport,
   onNewGame,
   onOpenParticipants,
+  onEndSession,
   onClose,
 }: {
   deg: number;
@@ -21,6 +23,7 @@ export function SettingsDialog({
   onImport: (events: GameEvent[]) => void;
   onNewGame: () => void;
   onOpenParticipants: () => void;
+  onEndSession: () => void;
   onClose: () => void;
 }) {
   const [importText, setImportText] = useState('');
@@ -82,6 +85,18 @@ export function SettingsDialog({
         )}
       </section>
       <section className="settings-section">
+        <h3>集計の日付・時刻の表示</h3>
+        {(['datetime', 'date', 'none'] as DateDisplay[]).map((m) =>
+          radio(
+            'dateDisplay',
+            m,
+            prefs.dateDisplay,
+            { datetime: '日付と時刻（12月1日（月）19:02〜23:15）', date: '日付だけ（12月1日（月））', none: '表示しない' }[m],
+            (v) => onChangePrefs({ ...prefs, dateDisplay: v }),
+          ),
+        )}
+      </section>
+      <section className="settings-section">
         <h3>対局データの書き出し・読み込み</h3>
         <p className="hint">iPhone では、しばらく使わないと保存データが消えることがあります。長い対局の途中などで書き出しておくと、後から読み込んで再開できます。</p>
         <button type="button" className="btn" onClick={copy}>
@@ -113,9 +128,12 @@ export function SettingsDialog({
           </div>
         ) : (
           <button type="button" className="btn" onClick={() => setConfirmNew(true)}>
-            新しい対局を始める
+            設定を変えて続ける（集計は続きます）
           </button>
         )}
+        <button type="button" className="btn outlined" onClick={onEndSession}>
+          対局を終了する（今日の結果をまとめる）
+        </button>
       </section>
     </Dialog>
   );

@@ -4,7 +4,10 @@ import { CenterPanel } from './components/CenterPanel';
 import { DrawDialog } from './components/DrawDialog';
 import { ManualEditDialog } from './components/ManualEditDialog';
 import { CenterMenu, ResultDialog, SeatMenu, UndoDialog } from './components/MenuDialogs';
+import { EndSessionDialog } from './components/EndSessionDialog';
+import { HistoryScreen } from './components/HistoryScreen';
 import { ParticipantsDialog } from './components/ParticipantsDialog';
+import { SessionSummary } from './components/SessionSummary';
 import { seatRotation } from './components/Rotated';
 import { Seat } from './components/Seat';
 import { SettingsDialog } from './components/SettingsDialog';
@@ -13,22 +16,35 @@ import { WinDialog } from './components/WinDialog';
 import { makeEvent, SEATS, type GameEvent, type NewEvent, type Seat as SeatNo } from './domain/events';
 import { canRiichi, describeEvent, finalResult, replay, type GameState } from './domain/game';
 import { activeSeats, computeWaiting, nextSeating, REST_RULE_LABEL, sameName, type Names } from './domain/rotation';
+import {
+  gameNumber,
+  makeGameRecord,
+  newSession,
+  syncSession,
+  type DateDisplay,
+  type Session,
+} from './domain/session';
 import type { WinType } from './domain/score';
 import { useOrientationGuard } from './hooks/useOrientationGuard';
 import { useWakeLock } from './hooks/useWakeLock';
 import {
+  clearGame,
   dedupe,
   deleteParticipant,
   loadGame,
+  loadHistory,
   loadLastSetup,
   loadParticipants,
   loadPrefs,
+  loadSession,
   renameParticipant,
   requestPersistentStorage,
   saveGame,
+  saveHistory,
   saveLastSetup,
   saveParticipants,
   savePrefs,
+  saveSession,
   type LastSetup,
   type Prefs,
 } from './storage/persist';
@@ -44,7 +60,19 @@ type Modal =
   | { kind: 'undo'; deg: number }
   | { kind: 'settings'; deg: number }
   | { kind: 'result'; deg: number }
-  | { kind: 'participants'; deg: number };
+  | { kind: 'participants'; deg: number }
+  | { kind: 'endSession'; deg: number };
+
+/** 集計の画面の開き方 */
+interface SummaryContext {
+  session: Session;
+  /** 終了した直後か */
+  justEnded: boolean;
+  /** 終了を取り消すための、終了する直前の状態 */
+  undo?: { session: Session | null; events: GameEvent[] | null };
+}
+
+const DATE_CYCLE: DateDisplay[] = ['datetime', 'date', 'none'];
 
 /** 開始画面の開き方 */
 interface SetupContext {
@@ -101,7 +129,10 @@ export default function App() {
   const [modal, setModal] = useState<Modal>({ kind: 'none' });
   const [participants, setParticipants] = useState<string[]>(() => loadParticipants());
   const [lastSetup, setLastSetup] = useState<LastSetup | null>(() => loadLastSetup());
-  const [view, setView] = useState<'game' | 'setup'>(initial.status === 'ok' ? 'game' : 'setup');
+  const [view, setView] = useState<'game' | 'setup' | 'summary' | 'history'>(initial.status === 'ok' ? 'game' : 'setup');
+  const [session, setSession] = useState<Session | null>(() => loadSession());
+  const [history, setHistory] = useState<Session[]>(() => loadHistory());
+  const [summary, setSummary] = useState<SummaryContext | null>(null);
   const [setupCtx, setSetupCtx] = useState<SetupContext>(() => ({ key: 0, initial: loadLastSetup(), showLastButton: true }));
   const [flashId, setFlashId] = useState<string | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -122,6 +153,15 @@ export default function App() {
   useEffect(() => {
     if (events) setSaveFailed(!saveGame(events));
   }, [events]);
+
+  // 対局が終局したら今日の集計に記録し、取り消しで終局でなくなったら外す
+  useEffect(() => {
+    const next = syncSession(session, history, events, Date.now());
+    if (next !== session) {
+      if (!saveSession(next)) setSaveFailed(true);
+      setSession(next);
+    }
+  }, [events, history, session]);
 
   const close = () => setModal({ kind: 'none' });
 
@@ -167,6 +207,65 @@ export default function App() {
 
   const newGame = () => openSetup({ initial: lastSetup, showLastButton: true });
 
+  /** 対局を終了して、今日の結果をまとめる */
+  const endSession = (includeCurrent: boolean) => {
+    const now = Date.now();
+    const undoState = { session, events };
+    let s = syncSession(session, history, events, now);
+    if (includeCurrent && events && state && !state.ended) {
+      const rec = makeGameRecord(events, now, true);
+      if (rec) {
+        const base = s ?? newSession(events[0].at);
+        s = { ...base, games: [...base.games.filter((g) => g.id !== rec.id), rec] };
+      }
+    }
+    clearGame();
+    setEvents(null);
+    setFlashId(null);
+    saveSession(null);
+    setSession(null);
+    close();
+    if (!s || s.games.length === 0) {
+      setNotice('集計する対局がなかったため、終了だけ行いました。');
+      openSetup({ initial: lastSetup, showLastButton: true });
+      return;
+    }
+    const finished: Session = { ...s, endedAt: now };
+    const nextHistory = [...history, finished];
+    if (!saveHistory(nextHistory)) setSaveFailed(true);
+    setHistory(nextHistory);
+    setSummary({ session: finished, justEnded: true, undo: undoState });
+    setView('summary');
+  };
+
+  /** 終了を取り消して、終了する直前に戻す */
+  const undoEndSession = () => {
+    if (!summary?.undo) return;
+    const nextHistory = history.filter((h) => h.id !== summary.session.id);
+    saveHistory(nextHistory);
+    setHistory(nextHistory);
+    saveSession(summary.undo.session);
+    setSession(summary.undo.session);
+    setEvents(summary.undo.events);
+    setSummary(null);
+    setView(summary.undo.events ? 'game' : 'setup');
+  };
+
+  const closeSummary = () => {
+    const fromHistory = summary !== null && !summary.justEnded;
+    setSummary(null);
+    if (fromHistory) setView('history');
+    else openSetup({ initial: lastSetup, showLastButton: true });
+  };
+
+  const deleteHistory = (id: string) => {
+    const nextHistory = history.filter((h) => h.id !== id);
+    saveHistory(nextHistory);
+    setHistory(nextHistory);
+    setSummary(null);
+    setView(nextHistory.length > 0 ? 'history' : 'setup');
+  };
+
   const nextGame = () => {
     if (!state) return;
     const { setup, next } = planNext(state, lastSetup, participants);
@@ -210,6 +309,11 @@ export default function App() {
     savePrefs(p);
   };
 
+  const cycleDate = () => {
+    const i = DATE_CYCLE.indexOf(prefs.dateDisplay);
+    changePrefs({ ...prefs, dateDisplay: DATE_CYCLE[(i + 1) % DATE_CYCLE.length] });
+  };
+
   const updateBanner = needRefresh && (
     <div className="banner">
       新しい版があります。
@@ -231,6 +335,38 @@ export default function App() {
     );
   }
 
+  if (view === 'summary' && summary) {
+    return (
+      <>
+        {updateBanner}
+        <SessionSummary
+          key={summary.session.id}
+          session={summary.session}
+          dateDisplay={prefs.dateDisplay}
+          justEnded={summary.justEnded}
+          onCycleDate={cycleDate}
+          onClose={closeSummary}
+          onUndoEnd={summary.undo ? undoEndSession : undefined}
+          onDelete={summary.justEnded ? undefined : () => deleteHistory(summary.session.id)}
+        />
+      </>
+    );
+  }
+
+  if (view === 'history') {
+    return (
+      <HistoryScreen
+        history={history}
+        dateDisplay={prefs.dateDisplay}
+        onOpen={(h) => {
+          setSummary({ session: h, justEnded: false });
+          setView('summary');
+        }}
+        onClose={() => setView('setup')}
+      />
+    );
+  }
+
   if (view === 'setup' || !events || !state) {
     return (
       <>
@@ -248,6 +384,7 @@ export default function App() {
           onStart={start}
           backLabel={state?.ended ? '結果に戻る' : '対局に戻る'}
           onBack={events && state ? () => setView('game') : undefined}
+          onOpenHistory={history.length > 0 ? () => setView('history') : undefined}
         />
         {modal.kind === 'participants' && participantsDialog(0)}
       </>
@@ -264,6 +401,8 @@ export default function App() {
   const showDeltas = flashId !== null && flashId === lastEvent.id;
   const riichiCancelSeat = showDeltas && lastEvent.type === 'riichi' ? lastEvent.seat : null;
   const undoDescription = canUndo ? describeEvent(replay(events.slice(0, -1))!, lastEvent) : '';
+  const gameNo = gameNumber(session, events[0]?.id);
+  const recordedCount = (session?.games.filter((g) => g.id !== events[0]?.id).length ?? 0) + (state.ended ? 1 : 0);
 
   return (
     <div className="app">
@@ -282,6 +421,7 @@ export default function App() {
         ))}
         <CenterPanel
           state={state}
+          gameNo={gameNo}
           flashText={showDeltas && canUndo ? undoDescription : undefined}
           onTap={(deg) => setModal(state.ended ? { kind: 'result', deg: centerDeg(deg) } : { kind: 'centerMenu', deg: centerDeg(deg) })}
         />
@@ -349,20 +489,26 @@ export default function App() {
           }}
           onNewGame={newGame}
           onOpenParticipants={() => setModal({ kind: 'participants', deg: modal.deg })}
+          onEndSession={() => setModal({ kind: 'endSession', deg: modal.deg })}
           onClose={close}
         />
+      )}
+      {modal.kind === 'endSession' && (
+        <EndSessionDialog deg={modal.deg} state={state} recordedCount={recordedCount} onEnd={endSession} onClose={close} />
       )}
       {modal.kind === 'participants' && participantsDialog(modal.deg)}
       {modal.kind === 'result' && (
         <ResultDialog
           state={state}
           deg={modal.deg}
+          gameNo={gameNo}
           canUndo={canUndo}
           nextInfo={planNext(state, lastSetup, participants).text}
           onNext={nextGame}
           onUndo={() => setModal({ kind: 'undo', deg: modal.deg })}
           onEdit={() => setModal({ kind: 'edit', deg: modal.deg })}
           onNewGame={newGame}
+          onEndSession={() => setModal({ kind: 'endSession', deg: modal.deg })}
           onClose={close}
         />
       )}

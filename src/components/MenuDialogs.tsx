@@ -1,5 +1,5 @@
 import type { Seat } from '../domain/events';
-import { finalResult, formatPoints, seatName, type GameState } from '../domain/game';
+import { finalResult, formatPoints, formatSigned, seatName, type GameState } from '../domain/game';
 import { Dialog } from './Dialog';
 
 /** 区画をタップしたときのメニュー */
@@ -119,16 +119,20 @@ const END_REASON = { finished: '終局', tobi: '飛びで終局', agariYame: '�
 export function ResultDialog({
   state,
   deg,
+  gameNo,
   canUndo,
   nextInfo,
   onNext,
   onUndo,
   onEdit,
   onNewGame,
+  onEndSession,
   onClose,
 }: {
   state: GameState;
   deg: number;
+  /** 今日の何回目の対局か */
+  gameNo: number;
   canUndo: boolean;
   /** 次の半荘で休む人・入る人の予告 */
   nextInfo?: string;
@@ -136,28 +140,35 @@ export function ResultDialog({
   onUndo: () => void;
   onEdit: () => void;
   onNewGame: () => void;
+  onEndSession: () => void;
   onClose: () => void;
 }) {
   const r = finalResult(state);
   return (
     <Dialog
       deg={deg}
-      title={END_REASON[state.endReason ?? 'finished']}
+      title={`第${gameNo}回 ${END_REASON[state.endReason ?? 'finished']}`}
       onClose={onClose}
       footer={
         <div className="result-actions">
           <button type="button" className="btn primary wide" onClick={onNext}>
             次の対局へ
           </button>
-          <div className="result-sub-actions">
+          <div className="result-sub-actions two">
             <button type="button" className="btn" disabled={!canUndo} onClick={onUndo}>
               取り消し
             </button>
             <button type="button" className="btn" onClick={onEdit}>
               手動修正
             </button>
+          </div>
+          <div className="result-sub-actions two separated">
             <button type="button" className="btn" onClick={onNewGame}>
-              新しい対局
+              設定を変えて続ける
+              <small>集計は続きます</small>
+            </button>
+            <button type="button" className="btn outlined" onClick={onEndSession}>
+              対局を終了して集計
             </button>
           </div>
         </div>
@@ -170,8 +181,8 @@ export function ResultDialog({
             <span className="result-name">
               {seatName(state, seat)}
               <small>
-                {r.scores[seat]}点・ウマ{formatPoints(r.uma[seat])}
-                {r.oka[seat] !== 0 && `・オカ${formatPoints(r.oka[seat])}`}
+                {r.scores[seat]}点・ウマ{formatSigned(r.uma[seat])}
+                {r.oka[seat] !== 0 && `・オカ${formatSigned(r.oka[seat])}`}
               </small>
             </span>
             <span className={`result-points ${r.points[seat] > 0 ? 'plus' : r.points[seat] < 0 ? 'minus' : ''}`}>

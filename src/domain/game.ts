@@ -318,8 +318,13 @@ export function finalResult(s: GameState): FinalResult {
   return { order, scores, kyotakuToTop: s.kyotaku, points, uma, oka: okaPts };
 }
 
-/** 最終スコアの表示（+45 / −12 / ±0） */
+/** 最終スコア（1000点単位の結果）の表示（+45 / ▲12 / ±0） */
 export function formatPoints(p: number): string {
+  return p > 0 ? `+${p}` : p < 0 ? `▲${-p}` : '±0';
+}
+
+/** 設定値（ウマ・オカ）の表示（+20 / −20 / ±0） */
+export function formatSigned(p: number): string {
   return p > 0 ? `+${p}` : p < 0 ? `−${-p}` : '±0';
 }
 

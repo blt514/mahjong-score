@@ -1,9 +1,10 @@
 import { roundLabel, type GameState } from '../domain/game';
 
-function Info({ state, flashText }: { state: GameState; flashText?: string }) {
+function Info({ state, flashText, gameNo }: { state: GameState; flashText?: string; gameNo: number }) {
   if (state.ended) {
     return (
       <div className="center-info">
+        <span className="game-no">第{gameNo}回</span>
         <span className="round">終局</span>
         <span className="menu-hint">タップで結果</span>
       </div>
@@ -11,6 +12,7 @@ function Info({ state, flashText }: { state: GameState; flashText?: string }) {
   }
   return (
     <div className="center-info">
+      <span className="game-no">第{gameNo}回</span>
       <span className="round">{roundLabel(state.roundIndex, state.seats.length)}</span>
       {flashText ? (
         <span className="last-entry" role="status">
@@ -37,19 +39,21 @@ function Info({ state, flashText }: { state: GameState; flashText?: string }) {
 export function CenterPanel({
   state,
   flashText,
+  gameNo,
   onTap,
 }: {
   state: GameState;
   flashText?: string;
+  gameNo: number;
   onTap: (deg: number) => void;
 }) {
   return (
     <div className="center-area">
       <button type="button" className="center-half upper" onClick={() => onTap(180)} aria-label="メニュー（上向き）">
-        <Info state={state} flashText={flashText} />
+        <Info state={state} flashText={flashText} gameNo={gameNo} />
       </button>
       <button type="button" className="center-half lower" onClick={() => onTap(0)} aria-label="メニュー">
-        <Info state={state} flashText={flashText} />
+        <Info state={state} flashText={flashText} gameNo={gameNo} />
       </button>
     </div>
   );

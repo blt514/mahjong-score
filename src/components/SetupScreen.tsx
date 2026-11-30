@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Seat } from '../domain/events';
-import { formatPoints } from '../domain/game';
+import { formatSigned } from '../domain/game';
 import {
   activeSeats,
   randomDealer,
@@ -41,6 +41,7 @@ export function SetupScreen({
   onStart,
   backLabel,
   onBack,
+  onOpenHistory,
 }: {
   /** 画面を開いたときの値 */
   initial: LastSetup | null;
@@ -56,6 +57,8 @@ export function SetupScreen({
   onStart: (s: LastSetup) => void;
   backLabel?: string;
   onBack?: () => void;
+  /** 過去の結果があるときだけ */
+  onOpenHistory?: () => void;
 }) {
   const [names, setNames] = useState<Names>(initial?.names ?? ['', '', '', '']);
   const [dealerSeat, setDealerSeat] = useState<Seat>(initial?.dealerSeat ?? 0);
@@ -137,7 +140,7 @@ export function SetupScreen({
   const start = () =>
     onStart({ names, dealerSeat, rules, emptySeat: sanma ? emptySeat : undefined, restRule, waiting: initial?.waiting });
 
-  const umaLabel = matchedPreset >= 0 ? presets[matchedPreset].label : rules.uma.map(formatPoints).join('/');
+  const umaLabel = matchedPreset >= 0 ? presets[matchedPreset].label : rules.uma.map(formatSigned).join('/');
   const summary = [
     sanma ? '三麻' : '4人',
     rules.length === 'tonpu' ? '東風' : '半荘',
@@ -168,6 +171,11 @@ export function SetupScreen({
       )}
       <div className="setup-header">
         <h1>麻雀 点数管理</h1>
+        {onOpenHistory && (
+          <button type="button" className="btn small" onClick={onOpenHistory}>
+            過去の結果
+          </button>
+        )}
         <button type="button" className="btn small" onClick={onOpenParticipants}>
           参加者一覧（{participants.length}人）
         </button>
@@ -319,7 +327,7 @@ export function SetupScreen({
             />
           </label>
           {!Number.isNaN(rules.returnPoints) && !Number.isNaN(rules.startingPoints) && (
-            <p className="hint">オカ：トップに {formatPoints(oka(rules))}</p>
+            <p className="hint">オカ：トップに {formatSigned(oka(rules))}</p>
           )}
           <label>
             <span>ウマ</span>
@@ -353,7 +361,7 @@ export function SetupScreen({
               ))}
             </div>
           ) : (
-            <p className="hint">{rules.uma.map((u, i) => `${i + 1}位 ${formatPoints(u)}`).join('／')}</p>
+            <p className="hint">{rules.uma.map((u, i) => `${i + 1}位 ${formatSigned(u)}`).join('／')}</p>
           )}
           {showRest && (
             <label>

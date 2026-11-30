@@ -5,6 +5,10 @@ import { DEFAULT_RULES } from '../domain/rules';
 import {
   deleteParticipant,
   loadGame,
+  loadHistory,
+  loadSession,
+  saveHistory,
+  saveSession,
   loadLastSetup,
   loadParticipants,
   loadPrefs,
@@ -75,7 +79,7 @@ describe('保存と読み込み', () => {
   it('表示設定はおかしな値なら初期値に戻す', () => {
     const store = new MemoryStore();
     store.setItem('mjsk.prefs', '{"inputMode":"xx","dialogOrientation":"fixed"}');
-    expect(loadPrefs(store)).toEqual({ inputMode: 'both', dialogOrientation: 'fixed' });
+    expect(loadPrefs(store)).toEqual({ inputMode: 'both', dialogOrientation: 'fixed', dateDisplay: 'datetime' });
   });
 });
 
@@ -113,5 +117,34 @@ describe('参加者一覧', () => {
     expect(loadLastSetup(store)?.names[0]).toBe('');
     deleteParticipant('E', store);
     expect(loadLastSetup(store)?.waiting).toEqual([]);
+  });
+});
+
+describe('集計の保存', () => {
+  const sample = { schemaVersion: 1, id: 's-1', startedAt: 1, games: [] };
+
+  it('今の1日分を保存して読み直せる。null で消える', () => {
+    const store = new MemoryStore();
+    expect(saveSession(sample, store)).toBe(true);
+    expect(loadSession(store)).toEqual(sample);
+    saveSession(null, store);
+    expect(loadSession(store)).toBeNull();
+  });
+
+  it('読めない1日分は退避して null', () => {
+    const store = new MemoryStore();
+    store.setItem('mjsk.session', '{"broken"');
+    expect(loadSession(store, 99)).toBeNull();
+    expect(store.getItem('mjsk.session.corrupt.99')).toBe('{"broken"');
+    expect(store.getItem('mjsk.session')).toBeNull();
+  });
+
+  it('過去の集計は、読めない1件だけを捨てて残りを使う', () => {
+    const store = new MemoryStore();
+    saveHistory([sample], store);
+    expect(loadHistory(store)).toEqual([sample]);
+    store.setItem('mjsk.history', JSON.stringify([sample, { schemaVersion: 1, id: 2 }]));
+    expect(loadHistory(store, 7)).toEqual([sample]);
+    expect(store.getItem('mjsk.history.corrupt.7')).not.toBeNull();
   });
 });

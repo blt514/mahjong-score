@@ -2,6 +2,7 @@ import type { GameEvent, Seat } from '../domain/events';
 import { replay } from '../domain/game';
 import { normalizeRules, validateRules, type Rules } from '../domain/rules';
 import { removeFrom, renameIn, sameName, type RestRule } from '../domain/rotation';
+import { SESSION_SCHEMA_VERSION, type DateDisplay, type Session } from '../domain/session';
 
 /** 対局データの保存形式の版 */
 export const SCHEMA_VERSION = 1;
@@ -10,6 +11,8 @@ const GAME_KEY = 'mjsk.game';
 const PREFS_KEY = 'mjsk.prefs';
 const LAST_SETUP_KEY = 'mjsk.lastSetup';
 const PLAYERS_KEY = 'mjsk.players';
+const SESSION_KEY = 'mjsk.session';
+const HISTORY_KEY = 'mjsk.history';
 const CORRUPT_PREFIX = 'mjsk.game.corrupt.';
 
 export interface SavedGame {
@@ -24,9 +27,11 @@ export type DialogOrientation = 'player' | 'fixed';
 export interface Prefs {
   inputMode: InputMode;
   dialogOrientation: DialogOrientation;
+  /** 集計の日付・時刻の表示 */
+  dateDisplay: DateDisplay;
 }
 
-export const DEFAULT_PREFS: Prefs = { inputMode: 'both', dialogOrientation: 'player' };
+export const DEFAULT_PREFS: Prefs = { inputMode: 'both', dialogOrientation: 'player', dateDisplay: 'datetime' };
 
 /** 前回の開始設定 */
 export interface LastSetup {
@@ -162,6 +167,7 @@ export function loadPrefs(store: KeyValueStore | null = defaultStore()): Prefs {
   return {
     inputMode: p.inputMode === 'hanfu' || p.inputMode === 'points' || p.inputMode === 'both' ? p.inputMode : DEFAULT_PREFS.inputMode,
     dialogOrientation: p.dialogOrientation === 'fixed' ? 'fixed' : DEFAULT_PREFS.dialogOrientation,
+    dateDisplay: p.dateDisplay === 'date' || p.dateDisplay === 'none' ? p.dateDisplay : DEFAULT_PREFS.dateDisplay,
   };
 }
 
@@ -238,4 +244,101 @@ export function deleteParticipant(name: string, store: KeyValueStore | null = de
   const last = loadLastSetup(store);
   if (last) saveLastSetup(removeFrom(last, name), store);
   return list;
+}
+
+/** 集計として読めるか（1件分） */
+export function isSession(x: unknown): x is Session {
+  if (!x || typeof x !== 'object') return false;
+  const s = x as Partial<Session>;
+  if (s.schemaVersion !== SESSION_SCHEMA_VERSION || typeof s.id !== 'string' || typeof s.startedAt !== 'number') return false;
+  if (!Array.isArray(s.games)) return false;
+  return s.games.every(
+    (g) =>
+      g &&
+      typeof g.id === 'string' &&
+      typeof g.endedAt === 'number' &&
+      Array.isArray(g.results) &&
+      g.results.every((r) => r && typeof r.key === 'string' && typeof r.points === 'number' && typeof r.rank === 'number'),
+  );
+}
+
+function backup(store: KeyValueStore, prefix: string, raw: string, now: number): void {
+  try {
+    store.setItem(`${prefix}${now}`, raw);
+  } catch {
+    // 退避できなくても続ける
+  }
+}
+
+/** 今の1日分を読む。読めなければ別のキーに退避して null */
+export function loadSession(store: KeyValueStore | null = defaultStore(), now = Date.now()): Session | null {
+  if (!store) return null;
+  let raw: string | null = null;
+  try {
+    raw = store.getItem(SESSION_KEY);
+  } catch {
+    return null;
+  }
+  if (raw === null) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (isSession(parsed)) return parsed;
+  } catch {
+    // 下で退避する
+  }
+  backup(store, 'mjsk.session.corrupt.', raw, now);
+  try {
+    store.removeItem(SESSION_KEY);
+  } catch {
+    // 消せなくても続ける
+  }
+  return null;
+}
+
+/** 今の1日分を保存する（null なら消す）。失敗したら false */
+export function saveSession(session: Session | null, store: KeyValueStore | null = defaultStore()): boolean {
+  if (!store) return false;
+  try {
+    if (session) store.setItem(SESSION_KEY, JSON.stringify(session));
+    else store.removeItem(SESSION_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 過去の集計を読む。読めない1件だけを捨て、残りは使う（捨てたときは元のデータを退避する） */
+export function loadHistory(store: KeyValueStore | null = defaultStore(), now = Date.now()): Session[] {
+  if (!store) return [];
+  let raw: string | null = null;
+  try {
+    raw = store.getItem(HISTORY_KEY);
+  } catch {
+    return [];
+  }
+  if (raw === null) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    backup(store, 'mjsk.history.corrupt.', raw, now);
+    return [];
+  }
+  if (!Array.isArray(parsed)) {
+    backup(store, 'mjsk.history.corrupt.', raw, now);
+    return [];
+  }
+  const ok = parsed.filter(isSession);
+  if (ok.length !== parsed.length) backup(store, 'mjsk.history.corrupt.', raw, now);
+  return ok;
+}
+
+export function saveHistory(list: Session[], store: KeyValueStore | null = defaultStore()): boolean {
+  if (!store) return false;
+  try {
+    store.setItem(HISTORY_KEY, JSON.stringify(list));
+    return true;
+  } catch {
+    return false;
+  }
 }
