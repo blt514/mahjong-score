@@ -1,0 +1,250 @@
+import { describe, expect, it } from 'vitest';
+import { makeEvent, type GameEvent, type Seat, type WinEntry } from './events';
+import { DEFAULT_RULES, type Rules } from './rules';
+import { canRiichi, dealerSeat, finalResult, replay, roundLabel, type GameState } from './game';
+import type { HandValue } from './score';
+
+const hf = (han: number, fu: number): HandValue => ({ kind: 'hanfu', han, fu });
+const mangan: HandValue = { kind: 'limit', limit: 'mangan' };
+
+const start = (rules: Partial<Rules> = {}, dealerSeat: Seat = 0) =>
+  makeEvent({ type: 'start', rules: { ...DEFAULT_RULES, ...rules }, names: ['', '', '', ''], dealerSeat });
+const riichi = (seat: Seat) => makeEvent({ type: 'riichi', seat });
+const ron = (loser: Seat, ...winners: WinEntry[]) => makeEvent({ type: 'win', winType: 'ron', winners, loser });
+const tsumo = (seat: Seat, value: HandValue) => makeEvent({ type: 'win', winType: 'tsumo', winners: [{ seat, value }] });
+const draw = (...tenpai: Seat[]) => makeEvent({ type: 'draw', tenpai });
+const edit = (scores: [number, number, number, number], roundIndex: number, honba = 0, kyotaku = 0) =>
+  makeEvent({ type: 'edit', scores, roundIndex, honba, kyotaku });
+
+const run = (...events: GameEvent[]): GameState => {
+  const s = replay(events);
+  if (!s) throw new Error('replay failed');
+  return s;
+};
+const total = (s: GameState) => s.scores.reduce((a, b) => a + b, 0) + s.kyotaku * 1000;
+
+describe('基本の進行', () => {
+  it('開始時は全員が持ち点で東1局', () => {
+    const s = run(start({}, 2));
+    expect(s.scores).toEqual([25000, 25000, 25000, 25000]);
+    expect(roundLabel(s.roundIndex)).toBe('東1局');
+    expect(dealerSeat(s)).toBe(2);
+  });
+
+  it('子の和了で親が移り、本場は0に戻る', () => {
+    const s = run(start(), ron(0, { seat: 1, value: hf(3, 40) }));
+    expect(s.scores).toEqual([19800, 30200, 25000, 25000]);
+    expect(roundLabel(s.roundIndex)).toBe('東2局');
+    expect(dealerSeat(s)).toBe(1);
+    expect(s.honba).toBe(0);
+  });
+
+  it('親の和了で連荘し、本場が増える', () => {
+    const s = run(start(), tsumo(0, hf(2, 30)));
+    expect(s.scores).toEqual([28000, 24000, 24000, 24000]);
+    expect(roundLabel(s.roundIndex)).toBe('東1局');
+    expect(s.honba).toBe(1);
+  });
+
+  it('子3翻40符ロン2本場 → 5800点', () => {
+    const s = run(start(), tsumo(0, hf(1, 30)), tsumo(0, hf(1, 30)), ron(2, { seat: 1, value: hf(3, 40) }));
+    expect(s.scores[1] - 23900).toBe(5800);
+  });
+
+  it('ツモの本場は3人で等分（1500点場なら各500点）', () => {
+    const s = run(start({ honbaValue: 1500 }), draw(0), ron(2, { seat: 3, value: hf(1, 30) }));
+    // 流局で親(0)が+3000、各-1000。次の東1局1本場で子(3)が子(2)から1000+1500
+    expect(s.scores).toEqual([28000, 24000, 21500, 26500]);
+  });
+
+  it('子ツモ満貫は2000/4000、1本場なら2100/4100', () => {
+    const s = run(start(), draw(0, 1, 2, 3), tsumo(1, mangan));
+    expect(s.scores).toEqual([20900, 33300, 22900, 22900]);
+  });
+});
+
+describe('リーチと供託', () => {
+  it('リーチで1000点を供託し、和了者が受け取る', () => {
+    const s = run(start(), riichi(1), riichi(2), ron(3, { seat: 1, value: hf(1, 30) }));
+    expect(s.scores).toEqual([25000, 27000, 24000, 24000]);
+    expect(s.kyotaku).toBe(0);
+    expect(s.riichi).toEqual([false, false, false, false]);
+  });
+
+  it('流局では供託を持ち越す', () => {
+    const s = run(start(), riichi(1), draw(1));
+    expect(s.kyotaku).toBe(1);
+    expect(s.scores[1]).toBe(25000 - 1000 + 3000);
+  });
+
+  it('二重リーチ・1000点未満のリーチは受け付けない', () => {
+    const s = run(start(), riichi(1), riichi(1));
+    expect(s.kyotaku).toBe(1);
+    const low = run(start(), edit([25000, 500, 49500, 25000], 0));
+    expect(canRiichi(low, 1)).toBe(false);
+    const lowNoTobi = run(start({ tobi: false }), edit([25000, 500, 49500, 25000], 0));
+    expect(canRiichi(lowNoTobi, 1)).toBe(true);
+  });
+});
+
+describe('流局', () => {
+  it('1人テンパイは3000点、2人テンパイは1500点ずつ', () => {
+    expect(run(start(), draw(1)).scores).toEqual([24000, 28000, 24000, 24000]);
+    expect(run(start(), draw(1, 2)).scores).toEqual([23500, 26500, 26500, 23500]);
+    expect(run(start(), draw(0, 1, 2)).scores).toEqual([26000, 26000, 26000, 22000]);
+    expect(run(start(), draw(0, 1, 2, 3)).scores).toEqual([25000, 25000, 25000, 25000]);
+  });
+
+  it('親テンパイで連荘、親ノーテンで親が流れる。どちらも本場+1', () => {
+    const a = run(start(), draw(0));
+    expect([a.roundIndex, a.honba]).toEqual([0, 1]);
+    const b = run(start(), draw(1));
+    expect([b.roundIndex, b.honba]).toEqual([1, 1]);
+  });
+});
+
+describe('ダブロン・トリロン', () => {
+  it('本場と供託は頭ハネ順で先の人だけが受け取る', () => {
+    // 放銃者2の下家は3、その次が0（親）
+    const s = run(start(), draw(0, 1, 2, 3), riichi(0), ron(2, { seat: 0, value: hf(1, 30) }, { seat: 3, value: hf(1, 30) }));
+    // 1本場。頭ハネは3（子）：1000+300+供託1000。親0は1500
+    expect(s.scores[3]).toBe(25000 + 1000 + 300 + 1000);
+    expect(s.scores[0]).toBe(25000 - 1000 + 1500);
+    expect(s.scores[2]).toBe(25000 - 1000 - 300 - 1500);
+    expect(s.kyotaku).toBe(0);
+  });
+
+  it('親が含まれれば連荘で本場+1', () => {
+    const s = run(start(), ron(2, { seat: 0, value: hf(1, 30) }, { seat: 3, value: hf(1, 30) }));
+    expect([s.roundIndex, s.honba]).toEqual([0, 1]);
+  });
+
+  it('親が含まれなければ（放銃者が親でも）親が流れて本場0', () => {
+    const s = run(start(), ron(0, { seat: 1, value: hf(1, 30) }, { seat: 2, value: hf(1, 30) }));
+    expect([s.roundIndex, s.honba]).toEqual([1, 0]);
+  });
+
+  it('トリロンは和了として精算する', () => {
+    const s = run(start(), ron(0, { seat: 1, value: hf(1, 30) }, { seat: 2, value: hf(1, 30) }, { seat: 3, value: hf(1, 30) }));
+    expect(s.scores).toEqual([22000, 26000, 26000, 26000]);
+  });
+});
+
+describe('終局判定', () => {
+  it('飛びは精算後に判定し、0点ちょうどは続行', () => {
+    const zero = run(start(), edit([8000, 25000, 25000, 42000], 0), ron(0, { seat: 1, value: mangan }));
+    expect(zero.scores[0]).toBe(0);
+    expect(zero.ended).toBe(false);
+    const minus = run(start(), edit([7900, 25100, 25000, 42000], 0), ron(0, { seat: 1, value: mangan }));
+    expect(minus.ended).toBe(true);
+    expect(minus.endReason).toBe('tobi');
+  });
+
+  it('飛びなしなら0点未満でも続行', () => {
+    const s = run(start({ tobi: false }), edit([7900, 25100, 25000, 42000], 0), ron(0, { seat: 1, value: mangan }));
+    expect(s.ended).toBe(false);
+  });
+
+  it('南4局で子が和了すれば終局（全員30000点未満でなければ）', () => {
+    const s = run(start(), edit([40000, 20000, 20000, 20000], 7), ron(2, { seat: 1, value: hf(1, 30) }));
+    expect(s.ended).toBe(true);
+    expect(s.endReason).toBe('finished');
+  });
+
+  it('南4局で親が単独トップで和了すれば和了止め', () => {
+    // 起家0のとき南4局の親は3
+    const s = run(start(), edit([20000, 20000, 20000, 40000], 7), ron(0, { seat: 3, value: hf(1, 30) }));
+    expect(s.ended).toBe(true);
+    expect(s.endReason).toBe('agariYame');
+  });
+
+  it('南4局で親が同点トップなら続行', () => {
+    const s = run(start(), edit([30500, 20000, 20000, 29000], 7), ron(1, { seat: 3, value: hf(1, 30) }));
+    // 親3: 29000+1500 = 30500 で、0と同点
+    expect(s.scores[3]).toBe(30500);
+    expect(s.ended).toBe(false);
+  });
+
+  it('南4局の流局は親テンパイなら続行（テンパイ止めなし）', () => {
+    const s = run(start(), edit([20000, 20000, 20000, 40000], 7), draw(3));
+    expect(s.ended).toBe(false);
+  });
+
+  it('全員30000点未満なら西入し、誰かが30000点以上になった局の終わりで終了', () => {
+    const s = run(start(), edit([25000, 25000, 25000, 25000], 7), draw(0));
+    expect(s.ended).toBe(false);
+    expect(roundLabel(s.roundIndex)).toBe('西1局');
+    const t = run(start(), edit([25000, 25000, 25000, 25000], 8), ron(1, { seat: 0, value: hf(4, 30) }));
+    expect(t.scores[0]).toBeGreaterThanOrEqual(30000);
+    expect(t.ended).toBe(true);
+  });
+
+  it('西入なしなら南4局で終了', () => {
+    const s = run(start({ extension: false }), edit([25000, 25000, 25000, 25000], 7), draw(0));
+    expect(s.ended).toBe(true);
+  });
+
+  it('延長場の4局目は連荘しても終了', () => {
+    const s = run(start(), edit([25000, 25000, 25000, 25000], 11), draw(0, 1, 2, 3));
+    expect(s.ended).toBe(true);
+  });
+
+  it('東風戦の延長は南入', () => {
+    const s = run(start({ length: 'tonpu' }), edit([25000, 25000, 25000, 25000], 3), draw());
+    expect(s.ended).toBe(false);
+    expect(roundLabel(s.roundIndex)).toBe('南1局');
+    const t = run(start({ length: 'tonpu' }), edit([35000, 15000, 25000, 25000], 3), draw());
+    expect(t.ended).toBe(true);
+  });
+
+  it('終局後の和了・流局は受け付けない', () => {
+    const s = run(start({ extension: false }), edit([25000, 25000, 25000, 25000], 7), draw(), draw(0));
+    expect(s.scores).toEqual([25000, 25000, 25000, 25000]);
+  });
+
+  it('手動修正で飛びを直すと対局が続く', () => {
+    const ended = run(start(), edit([7900, 25100, 25000, 42000], 0), ron(0, { seat: 1, value: mangan }));
+    const fixed = run(
+      start(), edit([7900, 25100, 25000, 42000], 0), ron(0, { seat: 1, value: mangan }),
+      edit([100, 33100, 25000, 41800], ended.roundIndex, ended.honba, 0),
+    );
+    expect(fixed.ended).toBe(false);
+  });
+});
+
+describe('最終結果', () => {
+  it('残った供託は同点処理後の1位に加える。同点は起家に近い人が上', () => {
+    const s = run(start({ extension: false }, 1), edit([30000, 30000, 20000, 19000], 7, 0, 1), draw());
+    expect(s.ended).toBe(true);
+    const r = finalResult(s);
+    // 起家は席1。席1と席0が同点 → 起家の席1が上
+    expect(r.order[0]).toBe(1);
+    expect(r.scores[1]).toBe(31000);
+    expect(r.kyotakuToTop).toBe(1);
+  });
+});
+
+describe('不変条件', () => {
+  it('どんな出来事の後も、点数と供託の合計は一定（手動修正を除く）', () => {
+    const events: GameEvent[] = [start()];
+    const seq: GameEvent[] = [
+      riichi(0), ron(1, { seat: 0, value: hf(3, 30) }), riichi(2), draw(2), tsumo(3, hf(2, 20)),
+      riichi(1), riichi(3), ron(2, { seat: 1, value: hf(1, 40) }, { seat: 3, value: mangan }),
+      draw(), draw(0, 1), tsumo(0, { kind: 'limit', limit: 'haneman' }),
+    ];
+    for (const e of seq) {
+      events.push(e);
+      expect(total(run(...events))).toBe(100000);
+    }
+  });
+
+  it('最後のイベントを取り除くと1つ前の状態に戻る', () => {
+    const events: GameEvent[] = [start(), riichi(0), ron(1, { seat: 0, value: hf(3, 30) }), draw(2)];
+    for (let i = 1; i < events.length; i++) {
+      const before = run(...events.slice(0, i));
+      const after = run(...events.slice(0, i + 1));
+      expect(run(...events.slice(0, i + 1).slice(0, -1))).toEqual(before);
+      expect(after).not.toEqual(before);
+    }
+  });
+});

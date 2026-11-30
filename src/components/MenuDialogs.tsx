@@ -1,0 +1,168 @@
+import type { Seat } from '../domain/events';
+import { finalResult, seatName, type GameState } from '../domain/game';
+import { Dialog } from './Dialog';
+
+/** 区画をタップしたときのメニュー */
+export function SeatMenu({
+  state,
+  seat,
+  deg,
+  canRiichi,
+  onRiichi,
+  onRon,
+  onTsumo,
+  onClose,
+}: {
+  state: GameState;
+  seat: Seat;
+  deg: number;
+  canRiichi: boolean;
+  onRiichi: () => void;
+  onRon: () => void;
+  onTsumo: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog deg={deg} title={seatName(state, seat)} onClose={onClose}>
+      <div className="menu-grid">
+        <button type="button" className="btn big riichi" disabled={!canRiichi} onClick={onRiichi}>
+          リーチ
+          {!canRiichi && <small>{state.riichi[seat] ? 'リーチ済み' : '1000点未満'}</small>}
+        </button>
+        <button type="button" className="btn big" onClick={onRon}>
+          ロン
+        </button>
+        <button type="button" className="btn big" onClick={onTsumo}>
+          ツモ
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** 画面中央をタップしたときのメニュー */
+export function CenterMenu({
+  deg,
+  canUndo,
+  onDraw,
+  onEdit,
+  onUndo,
+  onSettings,
+  onClose,
+  ended,
+}: {
+  deg: number;
+  canUndo: boolean;
+  onDraw: () => void;
+  onEdit: () => void;
+  onUndo: () => void;
+  onSettings: () => void;
+  onClose: () => void;
+  ended: boolean;
+}) {
+  return (
+    <Dialog deg={deg} title="メニュー" onClose={onClose}>
+      <div className="menu-grid">
+        <button type="button" className="btn big" disabled={ended} onClick={onDraw}>
+          流局
+        </button>
+        <button type="button" className="btn big" onClick={onEdit}>
+          手動修正
+        </button>
+        <button type="button" className="btn big" disabled={!canUndo} onClick={onUndo}>
+          取り消し
+        </button>
+        <button type="button" className="btn big" onClick={onSettings}>
+          設定
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** 取り消しの確認（何が戻るかを表示する） */
+export function UndoDialog({
+  deg,
+  description,
+  onConfirm,
+  onClose,
+}: {
+  deg: number;
+  description: string;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog
+      deg={deg}
+      title="取り消し"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            やめる
+          </button>
+          <button type="button" className="btn primary" onClick={onConfirm}>
+            取り消す
+          </button>
+        </>
+      }
+    >
+      <p className="undo-target">取り消す：{description}</p>
+    </Dialog>
+  );
+}
+
+const END_REASON = { finished: '終局', tobi: '飛びで終局', agariYame: '和了止めで終局' } as const;
+
+/** 終局の結果 */
+export function ResultDialog({
+  state,
+  deg,
+  canUndo,
+  onUndo,
+  onEdit,
+  onNewGame,
+  onClose,
+}: {
+  state: GameState;
+  deg: number;
+  canUndo: boolean;
+  onUndo: () => void;
+  onEdit: () => void;
+  onNewGame: () => void;
+  onClose: () => void;
+}) {
+  const r = finalResult(state);
+  return (
+    <Dialog
+      deg={deg}
+      title={END_REASON[state.endReason ?? 'finished']}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn" disabled={!canUndo} onClick={onUndo}>
+            取り消し
+          </button>
+          <button type="button" className="btn" onClick={onEdit}>
+            手動修正
+          </button>
+          <button type="button" className="btn primary" onClick={onNewGame}>
+            新しい対局
+          </button>
+        </>
+      }
+    >
+      <ol className="result-list">
+        {r.order.map((seat, i) => (
+          <li key={seat}>
+            <span className="rank">{i + 1}位</span>
+            <span className="result-name">{seatName(state, seat)}</span>
+            <span className="result-score">{r.scores[seat]}</span>
+          </li>
+        ))}
+      </ol>
+      {r.kyotakuToTop > 0 && <p className="hint">残った供託 {r.kyotakuToTop}本（{r.kyotakuToTop * 1000}点）は1位に加えています</p>}
+    </Dialog>
+  );
+}

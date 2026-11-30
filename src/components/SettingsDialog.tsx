@@ -1,0 +1,114 @@
+import { useState } from 'react';
+import type { GameEvent } from '../domain/events';
+import { parseGame, serializeGame, type DialogOrientation, type InputMode, type Prefs } from '../storage/persist';
+import { Dialog } from './Dialog';
+
+/** 表示の設定と、対局データの書き出し・読み込み */
+export function SettingsDialog({
+  deg,
+  prefs,
+  events,
+  onChangePrefs,
+  onImport,
+  onNewGame,
+  onClose,
+}: {
+  deg: number;
+  prefs: Prefs;
+  events: GameEvent[];
+  onChangePrefs: (p: Prefs) => void;
+  onImport: (events: GameEvent[]) => void;
+  onNewGame: () => void;
+  onClose: () => void;
+}) {
+  const [importText, setImportText] = useState('');
+  const [message, setMessage] = useState('');
+  const [confirmNew, setConfirmNew] = useState(false);
+  const exportText = serializeGame(events);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(exportText);
+      setMessage('書き出したデータをコピーしました');
+    } catch {
+      setMessage('コピーできませんでした。下の欄を長押しして選択してください');
+    }
+  };
+
+  const doImport = () => {
+    const g = parseGame(importText.trim());
+    if (!g) {
+      setMessage('読み込めませんでした。書き出したデータをそのまま貼り付けてください');
+      return;
+    }
+    onImport(g.events);
+  };
+
+  const radio = <T extends string>(name: string, value: T, current: T, label: string, onChange: (v: T) => void) => (
+    <label className="radio">
+      <input type="radio" name={name} checked={current === value} onChange={() => onChange(value)} />
+      {label}
+    </label>
+  );
+
+  return (
+    <Dialog deg={deg} title="設定" onClose={onClose}>
+      <section className="settings-section">
+        <h3>和了の入力方式</h3>
+        {(['both', 'hanfu', 'points'] as InputMode[]).map((m) =>
+          radio('inputMode', m, prefs.inputMode, { both: '翻符と点数の両方', hanfu: '翻・符で選ぶ', points: '点数で選ぶ' }[m], (v) =>
+            onChangePrefs({ ...prefs, inputMode: v }),
+          ),
+        )}
+      </section>
+      <section className="settings-section">
+        <h3>入力画面の向き</h3>
+        {(['player', 'fixed'] as DialogOrientation[]).map((m) =>
+          radio(
+            'dialogOrientation',
+            m,
+            prefs.dialogOrientation,
+            { player: 'タップした人の向き', fixed: '一方向（画面の下向き）' }[m],
+            (v) => onChangePrefs({ ...prefs, dialogOrientation: v }),
+          ),
+        )}
+      </section>
+      <section className="settings-section">
+        <h3>対局データの書き出し・読み込み</h3>
+        <p className="hint">iPhone では、しばらく使わないと保存データが消えることがあります。長い対局の途中などで書き出しておくと、後から読み込んで再開できます。</p>
+        <button type="button" className="btn" onClick={copy}>
+          書き出してコピー
+        </button>
+        <textarea readOnly value={exportText} rows={3} onFocus={(e) => e.currentTarget.select()} />
+        <textarea
+          placeholder="書き出したデータをここに貼り付け"
+          value={importText}
+          rows={3}
+          onChange={(e) => setImportText(e.target.value)}
+        />
+        <button type="button" className="btn" disabled={!importText.trim()} onClick={doImport}>
+          読み込んで再開
+        </button>
+        {message && <p className="hint">{message}</p>}
+      </section>
+      <section className="settings-section">
+        <h3>対局</h3>
+        {confirmNew ? (
+          <div className="row">
+            <span className="warning">今の対局を終えて、新しい対局を始めますか？</span>
+            <button type="button" className="btn" onClick={() => setConfirmNew(false)}>
+              やめる
+            </button>
+            <button type="button" className="btn danger" onClick={onNewGame}>
+              新しい対局へ
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="btn" onClick={() => setConfirmNew(true)}>
+            新しい対局を始める
+          </button>
+        )}
+      </section>
+    </Dialog>
+  );
+}
