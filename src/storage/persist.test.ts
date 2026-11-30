@@ -2,7 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { makeEvent, type GameEvent } from '../domain/events';
 import { replay } from '../domain/game';
 import { DEFAULT_RULES } from '../domain/rules';
-import { loadGame, loadPrefs, parseGame, saveGame, serializeGame, type KeyValueStore } from './persist';
+import {
+  deleteParticipant,
+  loadGame,
+  loadLastSetup,
+  loadParticipants,
+  loadPrefs,
+  parseGame,
+  renameParticipant,
+  saveGame,
+  saveLastSetup,
+  saveParticipants,
+  serializeGame,
+  type KeyValueStore,
+} from './persist';
 
 class MemoryStore implements KeyValueStore {
   map = new Map<string, string>();
@@ -63,5 +76,42 @@ describe('保存と読み込み', () => {
     const store = new MemoryStore();
     store.setItem('mjsk.prefs', '{"inputMode":"xx","dialogOrientation":"fixed"}');
     expect(loadPrefs(store)).toEqual({ inputMode: 'both', dialogOrientation: 'fixed' });
+  });
+});
+
+describe('参加者一覧', () => {
+  const setup = (store: MemoryStore) =>
+    saveLastSetup({ names: ['A', 'B', ' ', 'D'], rules: DEFAULT_RULES, dealerSeat: 0, restRule: 'kitacha', waiting: ['E'] }, store);
+
+  it('初めては、前回の開始設定の名前（空欄以外）と休んでいる人を初期値にする', () => {
+    const store = new MemoryStore();
+    setup(store);
+    expect(loadParticipants(store)).toEqual(['A', 'B', 'D', 'E']);
+  });
+
+  it('保存した一覧を読み直せる。重複と空欄は除く', () => {
+    const store = new MemoryStore();
+    saveParticipants(['A', 'Ａ', '', 'B'], store);
+    expect(loadParticipants(store)).toEqual(['A', 'B']);
+  });
+
+  it('名前を変えると、前回の開始設定と休む順番も変わる', () => {
+    const store = new MemoryStore();
+    setup(store);
+    saveParticipants(['A', 'B', 'D', 'E'], store);
+    expect(renameParticipant('E', 'エイ', store)).toEqual(['A', 'B', 'D', 'エイ']);
+    expect(loadLastSetup(store)?.waiting).toEqual(['エイ']);
+    renameParticipant('B', 'ビー', store);
+    expect(loadLastSetup(store)?.names[1]).toBe('ビー');
+  });
+
+  it('削除すると、休む順番から外れ、前回の席は名前なしになる', () => {
+    const store = new MemoryStore();
+    setup(store);
+    saveParticipants(['A', 'B', 'D', 'E'], store);
+    expect(deleteParticipant('A', store)).toEqual(['B', 'D', 'E']);
+    expect(loadLastSetup(store)?.names[0]).toBe('');
+    deleteParticipant('E', store);
+    expect(loadLastSetup(store)?.waiting).toEqual([]);
   });
 });

@@ -60,7 +60,7 @@ export function ManualEditDialog({
     >
       <div className="edit-grid">
         {order.map((seat) => (
-          <label key={seat} className="edit-row">
+          <div key={seat} className="edit-row">
             <span>{seatName(state, seat)}</span>
             <span className="stepper">
               <button type="button" className="btn small" onClick={() => setScore(seat, scores[seat] - 1000)}>
@@ -73,6 +73,7 @@ export function ManualEditDialog({
                 type="number"
                 inputMode="numeric"
                 step={100}
+                aria-label={`${seatName(state, seat)}の点数`}
                 value={scores[seat]}
                 onChange={(e) => setScore(seat, num(e.target.value))}
               />
@@ -83,7 +84,7 @@ export function ManualEditDialog({
                 +1000
               </button>
             </span>
-          </label>
+          </div>
         ))}
         <label className="edit-row">
           <span>局</span>

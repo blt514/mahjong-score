@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import {
+  activeSeats,
+  computeWaiting,
+  nextSeating,
+  normalizeName,
+  randomDealer,
+  removeFrom,
+  renameIn,
+  shuffleSeats,
+  type Names,
+} from './rotation';
+
+const names: Names = ['A', 'B', 'C', 'D'];
+
+describe('名前の比べ方', () => {
+  it('前後の空白と全角・半角の違いをそろえる', () => {
+    expect(normalizeName(' Ａｂｃ１ ')).toBe('Abc1');
+  });
+});
+
+describe('休んでいる人の並び', () => {
+  it('前から休んでいた人が先、新しく休んだ人は一覧の順で後ろ', () => {
+    expect(computeWaiting(['A', 'B', 'C', 'D', 'E', 'F'], ['A', 'B', 'C', 'F'], ['E'])).toEqual(['E', 'D']);
+  });
+  it('一覧にいない人や、席にいる人は入れない', () => {
+    expect(computeWaiting(['A', 'B', 'C', 'D', 'E'], ['A', 'B', 'C', 'D'], ['Z', 'A'])).toEqual(['E']);
+  });
+});
+
+describe('次の半荘の席', () => {
+  it('北家抜け：起家の上家が休み、休んでいた人がその席に入る', () => {
+    // 起家は席1。上家は席0
+    const r = nextSeating({ names, dealerSeat: 1, players: 4, rule: 'kitacha', waiting: ['E'] });
+    expect(r.rotated).toBe(true);
+    expect(r.leaving).toBe('A');
+    expect(r.entering).toBe('E');
+    expect(r.names).toEqual(['E', 'B', 'C', 'D']);
+    expect(r.waiting).toEqual(['A']);
+  });
+
+  it('ラス抜け：最下位が休む', () => {
+    const r = nextSeating({ names, dealerSeat: 0, players: 4, rule: 'last', waiting: ['E'], finalOrder: [2, 0, 3, 1] });
+    expect(r.leaving).toBe('B');
+    expect(r.names).toEqual(['A', 'E', 'C', 'D']);
+  });
+
+  it('6人なら、いちばん長く休んでいる人が入り、休んだ人は最後に並ぶ', () => {
+    const r = nextSeating({ names, dealerSeat: 0, players: 4, rule: 'kitacha', waiting: ['E', 'F'] });
+    expect(r.entering).toBe('E');
+    expect(r.leaving).toBe('D');
+    expect(r.waiting).toEqual(['F', 'D']);
+  });
+
+  it('三麻の北家抜けは起家の上家（西家）が休み、空席は使わない', () => {
+    // 空席2、参加は 0,1,3。起家0の上家は3
+    const r = nextSeating({ names: ['A', 'B', '', 'D'], dealerSeat: 0, players: 3, emptySeat: 2, rule: 'kitacha', waiting: ['E'] });
+    expect(r.leaving).toBe('D');
+    expect(r.names).toEqual(['A', 'B', '', 'E']);
+  });
+
+  it('休んでいる人がいない・名前なしの席がある・自動で決めないときは入れ替えない', () => {
+    expect(nextSeating({ names, dealerSeat: 0, players: 4, rule: 'kitacha', waiting: [] }).reason).toBe('noWaiting');
+    expect(nextSeating({ names: ['A', '', 'C', 'D'], dealerSeat: 0, players: 4, rule: 'kitacha', waiting: ['E'] }).reason).toBe('unnamedSeat');
+    const m = nextSeating({ names, dealerSeat: 0, players: 4, rule: 'manual', waiting: ['E'] });
+    expect(m.rotated).toBe(false);
+    expect(m.names).toEqual(names);
+  });
+});
+
+describe('ランダム', () => {
+  it('参加する席の中だけで並べ替え、空席はそのまま', () => {
+    const seats = activeSeats(3, 2);
+    const r = shuffleSeats(['A', 'B', '', 'D'], seats, () => 0);
+    expect(r[2]).toBe('');
+    expect([r[0], r[1], r[3]].sort()).toEqual(['A', 'B', 'D']);
+  });
+
+  it('起家は参加する席から選ぶ', () => {
+    const seats = activeSeats(3, 0);
+    expect(randomDealer(seats, () => 0)).toBe(1);
+    expect(randomDealer(seats, () => 0.9999)).toBe(3);
+  });
+});
+
+describe('参加者の名前変更・削除の反映', () => {
+  it('名前を変えると、席と休む順番の名前も変わる', () => {
+    const r = renameIn({ names, waiting: ['E'] }, 'E', 'エイ');
+    expect(r.waiting).toEqual(['エイ']);
+    const s = renameIn({ names, waiting: [] }, 'Ｂ', 'ビー');
+    expect(s.names).toEqual(['A', 'ビー', 'C', 'D']);
+  });
+
+  it('削除すると、休む順番から外れ、席は名前なしになる', () => {
+    const r = removeFrom({ names, waiting: ['E', 'F'] }, 'E');
+    expect(r.waiting).toEqual(['F']);
+    expect(removeFrom({ names, waiting: [] }, 'C').names).toEqual(['A', 'B', '', 'D']);
+  });
+});

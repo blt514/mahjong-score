@@ -120,6 +120,8 @@ export function ResultDialog({
   state,
   deg,
   canUndo,
+  nextInfo,
+  onNext,
   onUndo,
   onEdit,
   onNewGame,
@@ -128,6 +130,9 @@ export function ResultDialog({
   state: GameState;
   deg: number;
   canUndo: boolean;
+  /** 次の半荘で休む人・入る人の予告 */
+  nextInfo?: string;
+  onNext: () => void;
   onUndo: () => void;
   onEdit: () => void;
   onNewGame: () => void;
@@ -140,17 +145,22 @@ export function ResultDialog({
       title={END_REASON[state.endReason ?? 'finished']}
       onClose={onClose}
       footer={
-        <>
-          <button type="button" className="btn" disabled={!canUndo} onClick={onUndo}>
-            取り消し
+        <div className="result-actions">
+          <button type="button" className="btn primary wide" onClick={onNext}>
+            次の対局へ
           </button>
-          <button type="button" className="btn" onClick={onEdit}>
-            手動修正
-          </button>
-          <button type="button" className="btn primary" onClick={onNewGame}>
-            新しい対局
-          </button>
-        </>
+          <div className="result-sub-actions">
+            <button type="button" className="btn" disabled={!canUndo} onClick={onUndo}>
+              取り消し
+            </button>
+            <button type="button" className="btn" onClick={onEdit}>
+              手動修正
+            </button>
+            <button type="button" className="btn" onClick={onNewGame}>
+              新しい対局
+            </button>
+          </div>
+        </div>
       }
     >
       <ol className="result-list">
@@ -174,6 +184,7 @@ export function ResultDialog({
         最終スコアは（素点−返し点{state.rules.returnPoints}点）を1000点単位で五捨六入し、1位は合計が0になるように決めています（オカ込み）。
       </p>
       {r.kyotakuToTop > 0 && <p className="hint">残った供託 {r.kyotakuToTop}本（{r.kyotakuToTop * 1000}点）は1位に加えています</p>}
+      {nextInfo && <p className="rest-band">{nextInfo}</p>}
     </Dialog>
   );
 }

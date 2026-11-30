@@ -1,6 +1,7 @@
 import type { GameEvent, Seat } from '../domain/events';
 import { replay } from '../domain/game';
 import { normalizeRules, validateRules, type Rules } from '../domain/rules';
+import { removeFrom, renameIn, sameName, type RestRule } from '../domain/rotation';
 
 /** 対局データの保存形式の版 */
 export const SCHEMA_VERSION = 1;
@@ -8,6 +9,7 @@ export const SCHEMA_VERSION = 1;
 const GAME_KEY = 'mjsk.game';
 const PREFS_KEY = 'mjsk.prefs';
 const LAST_SETUP_KEY = 'mjsk.lastSetup';
+const PLAYERS_KEY = 'mjsk.players';
 const CORRUPT_PREFIX = 'mjsk.game.corrupt.';
 
 export interface SavedGame {
@@ -33,6 +35,10 @@ export interface LastSetup {
   dealerSeat: Seat;
   /** 三麻で空いている席 */
   emptySeat?: Seat;
+  /** 休む人の決め方 */
+  restRule?: RestRule;
+  /** 休んでいる人（長く休んでいる順） */
+  waiting?: string[];
 }
 
 /** ストレージの読み書き（テストでは差し替える） */
@@ -173,7 +179,9 @@ export function loadLastSetup(store: KeyValueStore | null = defaultStore()): Las
   if (rules.players === 3 && emptySeat === undefined) return null;
   let dealerSeat: Seat = valid(s.dealerSeat) ? s.dealerSeat : 0;
   if (dealerSeat === emptySeat) dealerSeat = ((dealerSeat + 1) % 4) as Seat;
-  return { names: s.names.map((n) => String(n ?? '')) as LastSetup['names'], rules, dealerSeat, emptySeat };
+  const restRule: RestRule = s.restRule === 'last' || s.restRule === 'manual' ? s.restRule : 'kitacha';
+  const waiting = Array.isArray(s.waiting) ? s.waiting.filter((n): n is string => typeof n === 'string' && n.trim() !== '') : [];
+  return { names: s.names.map((n) => String(n ?? '')) as LastSetup['names'], rules, dealerSeat, emptySeat, restRule, waiting };
 }
 
 export function saveLastSetup(s: LastSetup, store: KeyValueStore | null = defaultStore()): void {
@@ -188,4 +196,46 @@ export async function requestPersistentStorage(): Promise<boolean> {
     // 非対応
   }
   return false;
+}
+
+/**
+ * 参加者一覧を読む。まだ保存されていなければ、前回の開始設定の名前（空欄以外）を初期値にする。
+ */
+export function loadParticipants(store: KeyValueStore | null = defaultStore()): string[] {
+  const saved = readJson<unknown>(PLAYERS_KEY, store);
+  if (Array.isArray(saved)) return dedupe(saved.filter((n): n is string => typeof n === 'string'));
+  const last = loadLastSetup(store);
+  return dedupe([...(last?.names ?? []), ...(last?.waiting ?? [])]);
+}
+
+export function saveParticipants(list: string[], store: KeyValueStore | null = defaultStore()): void {
+  writeJson(PLAYERS_KEY, list, store);
+}
+
+/** 空欄と重複（前後の空白・全角半角の違いは同じとみなす）を除く */
+export function dedupe(list: string[]): string[] {
+  const out: string[] = [];
+  for (const raw of list) {
+    const n = raw.trim();
+    if (n && !out.some((o) => sameName(o, n))) out.push(n);
+  }
+  return out;
+}
+
+/** 参加者の名前を変え、前回の開始設定と休む順番にも反映する */
+export function renameParticipant(from: string, to: string, store: KeyValueStore | null = defaultStore()): string[] {
+  const list = loadParticipants(store).map((n) => (sameName(n, from) ? to.trim() : n));
+  saveParticipants(list, store);
+  const last = loadLastSetup(store);
+  if (last) saveLastSetup(renameIn(last, from, to.trim()), store);
+  return list;
+}
+
+/** 参加者を削除し、前回の開始設定と休む順番からも外す */
+export function deleteParticipant(name: string, store: KeyValueStore | null = defaultStore()): string[] {
+  const list = loadParticipants(store).filter((n) => !sameName(n, name));
+  saveParticipants(list, store);
+  const last = loadLastSetup(store);
+  if (last) saveLastSetup(removeFrom(last, name), store);
+  return list;
 }

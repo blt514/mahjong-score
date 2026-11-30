@@ -1,6 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Seat } from '../domain/events';
 import { formatPoints } from '../domain/game';
+import {
+  activeSeats,
+  randomDealer,
+  REST_RULE_LABEL,
+  sameName,
+  shuffleSeats,
+  type Names,
+  type RestRule,
+} from '../domain/rotation';
 import {
   defaultRules,
   HONBA_OPTIONS,
@@ -11,35 +20,79 @@ import {
   type Rules,
 } from '../domain/rules';
 import type { LastSetup } from '../storage/persist';
+import { NewParticipantDialog } from './ParticipantsDialog';
 
 const POS_LABEL = ['下', '右', '上', '左'];
 const POS = ['bottom', 'right', 'top', 'left'] as const;
+const WIND = ['東', '南', '西', '北'];
 const CUSTOM = 'custom';
+const NEW = '__new__';
 
 /** 対局を始める前の設定 */
 export function SetupScreen({
+  initial,
   lastSetup,
+  showLastButton,
+  band,
   notice,
+  participants,
+  onAddParticipant,
+  onOpenParticipants,
   onStart,
+  backLabel,
+  onBack,
 }: {
+  /** 画面を開いたときの値 */
+  initial: LastSetup | null;
+  /** 「前回と同じで開始」に使う前回の設定 */
   lastSetup: LastSetup | null;
+  showLastButton: boolean;
+  /** 「次は〇〇さんが休み…」の帯 */
+  band?: string;
   notice?: string;
+  participants: string[];
+  onAddParticipant: (name: string) => void;
+  onOpenParticipants: () => void;
   onStart: (s: LastSetup) => void;
+  backLabel?: string;
+  onBack?: () => void;
 }) {
-  const [names, setNames] = useState<LastSetup['names']>(lastSetup?.names ?? ['', '', '', '']);
-  const [dealerSeat, setDealerSeat] = useState<Seat>(lastSetup?.dealerSeat ?? 0);
-  const [emptySeat, setEmptySeat] = useState<Seat>(lastSetup?.emptySeat ?? 2);
-  const [rules, setRules] = useState<Rules>(lastSetup?.rules ?? defaultRules(4));
+  const [names, setNames] = useState<Names>(initial?.names ?? ['', '', '', '']);
+  const [dealerSeat, setDealerSeat] = useState<Seat>(initial?.dealerSeat ?? 0);
+  const [emptySeat, setEmptySeat] = useState<Seat>(initial?.emptySeat ?? 2);
+  const [rules, setRules] = useState<Rules>(initial?.rules ?? defaultRules(4));
+  const [restRule, setRestRule] = useState<RestRule>(initial?.restRule ?? 'kitacha');
   const presets = UMA_PRESETS[rules.players];
   const matchedPreset = presets.findIndex((p) => p.uma.every((u, i) => u === rules.uma[i]));
   const [umaMode, setUmaMode] = useState<string>(matchedPreset >= 0 ? String(matchedPreset) : CUSTOM);
+  const [addingFor, setAddingFor] = useState<Seat | null>(null);
+  const [randomCount, setRandomCount] = useState(0);
+  const [flashSeats, setFlashSeats] = useState<Seat[]>([]);
+  const flashTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(flashTimer.current), []);
 
   const sanma = rules.players === 3;
+  const seats = activeSeats(rules.players, sanma ? emptySeat : undefined);
   const errors = validateRules(rules);
   const set = <K extends keyof Rules>(k: K, v: Rules[K]) => setRules({ ...rules, [k]: v });
   const num = (v: string) => (v === '' ? NaN : Number(v));
   const honbaOptions = HONBA_OPTIONS[rules.players];
   const honbaIndex = honbaOptions.findIndex((o) => o.ron === rules.honbaRon && o.tsumoEach === rules.honbaTsumoEach);
+  const showRest = participants.length > rules.players;
+  const noRotation = restRule !== 'manual' && (participants.length <= rules.players || seats.some((s) => !names[s].trim()));
+
+  /** 起家を東として、参加する席の自風 */
+  const windOf = (seat: Seat) => {
+    const i = seats.indexOf(seat);
+    const d = seats.indexOf(dealerSeat);
+    return i < 0 || d < 0 ? '' : WIND[(i - d + seats.length) % seats.length];
+  };
+
+  const flash = (list: Seat[]) => {
+    setFlashSeats(list);
+    window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setFlashSeats([]), 1200);
+  };
 
   const switchPlayers = (players: PlayerCount) => {
     if (players === rules.players) return;
@@ -55,30 +108,82 @@ export function SetupScreen({
     if (dealerSeat === seat) setDealerSeat(((seat + 1) % 4) as Seat);
   };
 
-  const start = () => onStart({ names, dealerSeat, rules, emptySeat: sanma ? emptySeat : undefined });
+  /** 席に人を入れる。ほかの席にいる人なら、2つの席を入れ替える */
+  const assign = (seat: Seat, name: string) => {
+    const next = [...names] as Names;
+    const other = seats.find((s) => s !== seat && name.trim() && sameName(next[s], name));
+    if (other !== undefined) {
+      next[other] = next[seat];
+      flash([seat, other]);
+    }
+    next[seat] = name;
+    setNames(next);
+  };
+
+  const shuffle = () => {
+    const next = shuffleSeats(names, seats);
+    flash(seats.filter((s) => next[s] !== names[s]));
+    setNames(next);
+    setRandomCount((c) => c + 1);
+  };
+
+  const pickDealer = () => {
+    const d = randomDealer(seats);
+    setDealerSeat(d);
+    flash([d]);
+    setRandomCount((c) => c + 1);
+  };
+
+  const start = () =>
+    onStart({ names, dealerSeat, rules, emptySeat: sanma ? emptySeat : undefined, restRule, waiting: initial?.waiting });
+
+  const umaLabel = matchedPreset >= 0 ? presets[matchedPreset].label : rules.uma.map(formatPoints).join('/');
+  const summary = [
+    sanma ? '三麻' : '4人',
+    rules.length === 'tonpu' ? '東風' : '半荘',
+    `${rules.startingPoints}点持ち${rules.returnPoints}返し`,
+    `ウマ${umaLabel}`,
+    ...(showRest ? [REST_RULE_LABEL[restRule]] : []),
+  ].join('・');
 
   const lastSummary = (s: LastSetup) => {
     const shown = s.names
       .map((n, i) => (s.rules.players === 3 && i === s.emptySeat ? null : n.trim() || POS_LABEL[i]))
       .filter((n) => n !== null);
-    return `${s.rules.players === 3 ? '三麻' : '4人'}／${shown.join('・')}／${s.rules.length === 'tonpu' ? '東風' : '半荘'}／${s.rules.startingPoints}点持ち`;
+    return `${s.rules.players === 3 ? '三麻' : '4人'}／${shown.join('・')}／${s.rules.length === 'tonpu' ? '東風' : '半荘'}`;
   };
+
+  const randomResult = seats
+    .slice()
+    .sort((a, b) => WIND.indexOf(windOf(a)) - WIND.indexOf(windOf(b)))
+    .map((s) => `${windOf(s)} ${names[s].trim() || `${POS_LABEL[s]}の席`}`)
+    .join('／');
 
   return (
     <div className="setup">
-      <h1>麻雀 点数管理</h1>
+      {onBack && (
+        <button type="button" className="btn small back-button" onClick={onBack}>
+          ← {backLabel}
+        </button>
+      )}
+      <div className="setup-header">
+        <h1>麻雀 点数管理</h1>
+        <button type="button" className="btn small" onClick={onOpenParticipants}>
+          参加者一覧（{participants.length}人）
+        </button>
+      </div>
       {notice && <p className="warning">{notice}</p>}
+      {band && <p className="rest-band">{band}</p>}
 
-      {lastSetup && (
-        <button type="button" className="btn primary wide" onClick={() => onStart(lastSetup)}>
+      {showLastButton && lastSetup && (
+        <button type="button" className="btn wide" onClick={() => onStart(lastSetup)}>
           前回と同じで開始
           <small>{lastSummary(lastSetup)}</small>
         </button>
       )}
 
       <section className="setup-section">
-        <h2>人数</h2>
-        <div className="mode-toggle">
+        <div className="mode-toggle" role="group" aria-label="人数">
           {([4, 3] as PlayerCount[]).map((p) => (
             <button
               key={p}
@@ -87,6 +192,7 @@ export function SetupScreen({
               aria-pressed={rules.players === p}
               onClick={() => switchPlayers(p)}
             >
+              {rules.players === p && '✓ '}
               {p === 4 ? '4人打ち' : '三麻（3人）'}
             </button>
           ))}
@@ -95,59 +201,95 @@ export function SetupScreen({
 
       <section className="setup-section">
         <h2>席と起家</h2>
-        <p className="hint">
-          スマホを卓の真ん中に置いたときの各席です。起家（最初の親）の席の「起家」を押してください。
-          {sanma && '三麻では、人が座らない席の「空席」を押してください。'}
-          名前は空欄でもかまいません。
-        </p>
+        <p className="hint">スマホを卓の真ん中に置いたときの各席に、座る人を選びます。</p>
         <div className="setup-table">
           {POS.map((pos, i) => {
             const seat = i as Seat;
             const isEmpty = sanma && emptySeat === seat;
+            const current = names[i];
+            const known = participants.some((p) => sameName(p, current));
             return (
-              <div key={pos} className={`setup-seat ${pos} ${dealerSeat === seat ? 'dealer' : ''} ${isEmpty ? 'empty' : ''}`}>
-                <span className="setup-pos">
-                  {POS_LABEL[i]}の席{isEmpty && '（空席）'}
-                </span>
-                {!isEmpty && (
-                  <input
-                    type="text"
-                    placeholder="名前（任意）"
-                    maxLength={8}
-                    value={names[i]}
-                    onChange={(e) => setNames(names.map((n, j) => (j === i ? e.target.value : n)) as LastSetup['names'])}
-                  />
-                )}
-                <div className="setup-seat-buttons">
+              <div
+                key={pos}
+                className={`setup-seat ${pos} ${dealerSeat === seat ? 'dealer' : ''} ${isEmpty ? 'empty' : ''} ${
+                  flashSeats.includes(seat) ? 'flash' : ''
+                }`}
+              >
+                <div className="setup-seat-head">
+                  <span className="setup-pos">
+                    {POS_LABEL[i]}の席{isEmpty ? '（空席）' : windOf(seat) && `・${windOf(seat)}`}
+                    {flashSeats.includes(seat) && <span className="flash-mark"> ↻</span>}
+                  </span>
                   {!isEmpty && (
                     <button
                       type="button"
-                      className={`btn small ${dealerSeat === seat ? 'primary' : ''}`}
+                      className={`btn tiny ${dealerSeat === seat ? 'primary' : ''}`}
                       aria-pressed={dealerSeat === seat}
                       onClick={() => setDealerSeat(seat)}
                     >
-                      {dealerSeat === seat ? '✓ 起家' : '起家'}
+                      {dealerSeat === seat ? '✓起家' : '起家'}
                     </button>
                   )}
                   {sanma && (
                     <button
                       type="button"
-                      className={`btn small ${isEmpty ? 'primary' : ''}`}
+                      className={`btn tiny ${isEmpty ? 'primary' : ''}`}
                       aria-pressed={isEmpty}
                       onClick={() => chooseEmpty(seat)}
                     >
-                      {isEmpty ? '✓ 空席' : '空席'}
+                      {isEmpty ? '✓空席' : '空席'}
                     </button>
                   )}
                 </div>
+                {!isEmpty && (
+                  <select
+                    aria-label={`${POS_LABEL[i]}の席の人`}
+                    value={current}
+                    onChange={(e) => {
+                      if (e.target.value === NEW) setAddingFor(seat);
+                      else assign(seat, e.target.value);
+                    }}
+                  >
+                    <option value="">（名前なし）</option>
+                    {current.trim() && !known && <option value={current}>{current}</option>}
+                    {participants.map((p) => {
+                      const at = seats.find((s) => s !== seat && sameName(names[s], p));
+                      return (
+                        <option key={p} value={p}>
+                          {p}
+                          {at !== undefined ? `（${POS_LABEL[at]}の席）` : ''}
+                        </option>
+                      );
+                    })}
+                    <option value={NEW}>＋ 新しい参加者</option>
+                  </select>
+                )}
               </div>
             );
           })}
         </div>
+        <div className="random-buttons">
+          <button type="button" className="btn" onClick={shuffle}>
+            席をランダムに
+          </button>
+          <button type="button" className="btn" onClick={pickDealer}>
+            起家をランダムに
+          </button>
+        </div>
+        {randomCount > 0 && (
+          <div className="random-result" role="status">
+            <span className="random-count">ランダム{randomCount}回目</span>
+            <strong>{randomResult}</strong>
+            <span className="hint">この席に移ってください</span>
+          </div>
+        )}
       </section>
 
-      <section className="setup-section">
-        <h2>ルール</h2>
+      <details className="setup-section rules-details" open={!lastSetup}>
+        <summary>
+          <span className="summary-title">ルール</span>
+          <span className="summary-text">{summary}</span>
+        </summary>
         <div className="rule-grid">
           <label>
             <span>対局の長さ</span>
@@ -213,6 +355,29 @@ export function SetupScreen({
           ) : (
             <p className="hint">{rules.uma.map((u, i) => `${i + 1}位 ${formatPoints(u)}`).join('／')}</p>
           )}
+          {showRest && (
+            <label>
+              <span>
+                休む人の決め方
+                {noRotation && <small className="no-rotation">入れ替えなし</small>}
+              </span>
+              <select value={restRule} onChange={(e) => setRestRule(e.target.value as RestRule)}>
+                {(Object.keys(REST_RULE_LABEL) as RestRule[]).map((r) => (
+                  <option key={r} value={r}>
+                    {REST_RULE_LABEL[r]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {showRest && (
+            <p className="hint">
+              {restRule === 'kitacha' && '東1局で北家だった人（三麻は西家）が、次の半荘を休みます。'}
+              {restRule === 'last' && '最下位の人が、次の半荘を休みます。'}
+              {restRule === 'manual' && '次の半荘で打つ人を、開始画面で選び直します。'}
+              {noRotation && '（参加者が打つ人数以下、または名前なしの席があるときは入れ替えません）'}
+            </p>
+          )}
           <label>
             <span>本場の点数</span>
             <select
@@ -270,16 +435,32 @@ export function SetupScreen({
           </p>
         )}
         {sanma && <p className="hint">三麻のノーテン罰符は合計2000点です。北抜きドラは和了のときの翻数に含めて入力してください。</p>}
+      </details>
+
+      <div className="setup-footer">
         {errors.map((e) => (
           <p key={e} className="warning">
-            {e}
+            {e}（ルール欄）
           </p>
         ))}
-      </section>
+        <button type="button" className="btn primary wide" disabled={errors.length > 0} onClick={start}>
+          この設定で開始
+        </button>
+      </div>
 
-      <button type="button" className="btn primary wide" disabled={errors.length > 0} onClick={start}>
-        この設定で開始
-      </button>
+      {addingFor !== null && (
+        <NewParticipantDialog
+          seatLabel={`${POS_LABEL[addingFor]}の席`}
+          participants={participants}
+          onAdd={(name) => {
+            onAddParticipant(name);
+            assign(addingFor, name);
+            setAddingFor(null);
+          }}
+          onClose={() => setAddingFor(null)}
+        />
+      )}
     </div>
   );
 }
+

@@ -1,21 +1,30 @@
 import { roundLabel, type GameState } from '../domain/game';
 
-function Info({ state }: { state: GameState }) {
+function Info({ state, flashText }: { state: GameState; flashText?: string }) {
+  if (state.ended) {
+    return (
+      <div className="center-info">
+        <span className="round">終局</span>
+        <span className="menu-hint">タップで結果</span>
+      </div>
+    );
+  }
   return (
     <div className="center-info">
-      {state.ended ? (
-        <>
-          <span className="round">終局</span>
-          <span className="sub">タップで結果</span>
-        </>
+      <span className="round">{roundLabel(state.roundIndex, state.seats.length)}</span>
+      {flashText ? (
+        <span className="last-entry" role="status">
+          {flashText}
+        </span>
       ) : (
         <>
-          <span className="round">{roundLabel(state.roundIndex, state.seats.length)}</span>
-          <span className="sub">
-            {state.honba}本場・供託{state.kyotaku}
-          </span>
+          <span className="sub">{state.honba}本場</span>
+          <span className="sub">供託{state.kyotaku}</span>
         </>
       )}
+      <span className="menu-hint" aria-hidden="true">
+        ≡ メニュー
+      </span>
     </div>
   );
 }
@@ -23,15 +32,24 @@ function Info({ state }: { state: GameState }) {
 /**
  * 画面中央。上半分は上の人向き（180度）、下半分は下の人向きに表示する。
  * タップした半分の向きでメニューを開く。
+ * flashText があるときは、本場・供託の行の代わりに直前の入力の説明を出す。
  */
-export function CenterPanel({ state, onTap }: { state: GameState; onTap: (deg: number) => void }) {
+export function CenterPanel({
+  state,
+  flashText,
+  onTap,
+}: {
+  state: GameState;
+  flashText?: string;
+  onTap: (deg: number) => void;
+}) {
   return (
     <div className="center-area">
       <button type="button" className="center-half upper" onClick={() => onTap(180)} aria-label="メニュー（上向き）">
-        <Info state={state} />
+        <Info state={state} flashText={flashText} />
       </button>
       <button type="button" className="center-half lower" onClick={() => onTap(0)} aria-label="メニュー">
-        <Info state={state} />
+        <Info state={state} flashText={flashText} />
       </button>
     </div>
   );

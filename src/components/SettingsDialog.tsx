@@ -11,6 +11,7 @@ export function SettingsDialog({
   onChangePrefs,
   onImport,
   onNewGame,
+  onOpenParticipants,
   onClose,
 }: {
   deg: number;
@@ -19,6 +20,7 @@ export function SettingsDialog({
   onChangePrefs: (p: Prefs) => void;
   onImport: (events: GameEvent[]) => void;
   onNewGame: () => void;
+  onOpenParticipants: () => void;
   onClose: () => void;
 }) {
   const [importText, setImportText] = useState('');
@@ -53,6 +55,12 @@ export function SettingsDialog({
 
   return (
     <Dialog deg={deg} title="設定" onClose={onClose}>
+      <section className="settings-section">
+        <h3>参加者</h3>
+        <button type="button" className="btn" onClick={onOpenParticipants}>
+          参加者一覧を開く
+        </button>
+      </section>
       <section className="settings-section">
         <h3>和了の入力方式</h3>
         {(['both', 'hanfu', 'points'] as InputMode[]).map((m) =>
@@ -95,12 +103,12 @@ export function SettingsDialog({
         <h3>対局</h3>
         {confirmNew ? (
           <div className="row">
-            <span className="warning">今の対局を終えて、新しい対局を始めますか？</span>
+            <span className="warning">開始画面に移ります。新しい対局を開始するまでは、「対局に戻る」で今の対局に戻れます。</span>
             <button type="button" className="btn" onClick={() => setConfirmNew(false)}>
               やめる
             </button>
-            <button type="button" className="btn danger" onClick={onNewGame}>
-              新しい対局へ
+            <button type="button" className="btn primary" onClick={onNewGame}>
+              開始画面へ
             </button>
           </div>
         ) : (

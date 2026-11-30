@@ -46,7 +46,9 @@ export function Seat({
           type="button"
           className={`seat ${isDealer ? 'dealer' : ''} ${state.riichi[seat] ? 'in-riichi' : ''}`}
           onClick={onTap}
-          aria-label={`${seatName(state, seat)} ${score}点${state.riichi[seat] ? ' リーチ中' : ''}`}
+          aria-label={`${seatWind(state, seat)}家${isDealer ? '（親）' : ''} ${seatName(state, seat)} ${score}点${
+            result ? ` ${rank}位 ${formatPoints(result.points[seat])}` : ''
+          }${state.riichi[seat] ? ' リーチ中' : ''}`}
         >
           <span className="seat-head">
             <span className="wind">{seatWind(state, seat)}</span>
@@ -54,11 +56,15 @@ export function Seat({
             <span className="seat-name">{state.names[seat].trim()}</span>
             {rank !== null && <span className="rank-badge">{rank}位</span>}
           </span>
-          <span className="score">{score}</span>
-          {result && (
-            <span className={`final-points ${result.points[seat] > 0 ? 'plus' : result.points[seat] < 0 ? 'minus' : ''}`}>
-              {formatPoints(result.points[seat])}
-            </span>
+          {result ? (
+            <>
+              <span className={`score final-points ${result.points[seat] > 0 ? 'plus' : result.points[seat] < 0 ? 'minus' : ''}`}>
+                {formatPoints(result.points[seat])}
+              </span>
+              <span className="raw-score">{score}点</span>
+            </>
+          ) : (
+            <span className="score">{score}</span>
           )}
           {state.riichi[seat] && (
             <span className="riichi-stick" aria-hidden="true">
