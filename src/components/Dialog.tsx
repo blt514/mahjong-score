@@ -1,7 +1,11 @@
 import type { ReactNode } from 'react';
 import { Rotated } from './Rotated';
 
-/** 画面全体を覆う入力画面。deg の向きに回して表示する */
+/**
+ * 画面全体を覆う入力画面。deg の向きに回して表示する。
+ * ステータスバーやホームバーにかからないよう、セーフエリアを除いた枠の中に置く。
+ * 背景を押しても閉じない（卓上で誤って触れるため）。
+ */
 export function Dialog({
   deg,
   title,
@@ -17,18 +21,20 @@ export function Dialog({
 }) {
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label={title}>
-      <Rotated deg={deg}>
-        <div className="dialog">
-          <header className="dialog-header">
-            <h2>{title}</h2>
-            <button type="button" className="btn ghost" onClick={onClose} aria-label="閉じる">
-              ✕
-            </button>
-          </header>
-          <div className="dialog-body">{children}</div>
-          {footer && <footer className="dialog-footer">{footer}</footer>}
-        </div>
-      </Rotated>
+      <div className="overlay-safe">
+        <Rotated deg={deg}>
+          <div className="dialog">
+            <header className="dialog-header">
+              <h2>{title}</h2>
+              <button type="button" className="dialog-close" onClick={onClose} aria-label="閉じる">
+                ✕
+              </button>
+            </header>
+            <div className="dialog-body">{children}</div>
+            {footer && <footer className="dialog-footer">{footer}</footer>}
+          </div>
+        </Rotated>
+      </div>
     </div>
   );
 }
