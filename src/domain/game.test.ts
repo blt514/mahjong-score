@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { makeEvent, type GameEvent, type Seat, type WinEntry } from './events';
 import { DEFAULT_RULES, type Rules } from './rules';
-import { canRiichi, dealerSeat, finalResult, replay, roundLabel, type GameState } from './game';
+import { canRiichi, dealerSeat, finalResult, replay, roundGoshaRokunyu, roundLabel, seatWind, type GameState } from './game';
+import { DEFAULT_SANMA_RULES } from './rules';
 import type { HandValue } from './score';
 
 const hf = (han: number, fu: number): HandValue => ({ kind: 'hanfu', han, fu });
@@ -52,7 +53,7 @@ describe('基本の進行', () => {
   });
 
   it('ツモの本場は3人で等分（1500点場なら各500点）', () => {
-    const s = run(start({ honbaValue: 1500 }), draw(0), ron(2, { seat: 3, value: hf(1, 30) }));
+    const s = run(start({ honbaRon: 1500, honbaTsumoEach: 500 }), draw(0), ron(2, { seat: 3, value: hf(1, 30) }));
     // 流局で親(0)が+3000、各-1000。次の東1局1本場で子(3)が子(2)から1000+1500
     expect(s.scores).toEqual([28000, 24000, 21500, 26500]);
   });
@@ -246,5 +247,106 @@ describe('不変条件', () => {
       expect(run(...events.slice(0, i + 1).slice(0, -1))).toEqual(before);
       expect(after).not.toEqual(before);
     }
+  });
+});
+
+describe('ウマ・オカ（五捨六入）', () => {
+  it('五捨六入は500点以下を切り捨て、600点以上を切り上げる（マイナスも同じ）', () => {
+    expect(roundGoshaRokunyu(12500)).toBe(12);
+    expect(roundGoshaRokunyu(12600)).toBe(13);
+    expect(roundGoshaRokunyu(-12500)).toBe(-12);
+    expect(roundGoshaRokunyu(-12600)).toBe(-13);
+    expect(roundGoshaRokunyu(-400)).toBe(0);
+  });
+
+  it('25000点持ち30000点返し・ウマ10-20', () => {
+    const s = run(start({ extension: false }), edit([45200, 30600, 17500, 6700], 7), draw());
+    const r = finalResult(s);
+    // 2位 +0.6→+1、3位 −12.5→−12、4位 −23.3→−23、1位は合計0になるよう +34（オカ20込み）
+    expect(r.points[1]).toBe(1 + 10);
+    expect(r.points[2]).toBe(-12 - 10);
+    expect(r.points[3]).toBe(-23 - 20);
+    expect(r.points[0]).toBe(34 + 20);
+    expect(r.points.reduce((a, b) => a + b, 0)).toBe(0);
+    expect(r.oka[0]).toBe(20);
+  });
+
+  it('全員同点なら起家から順に順位がつく', () => {
+    const s = run(start({ extension: false }, 2), edit([25000, 25000, 25000, 25000], 7), draw());
+    const r = finalResult(s);
+    expect(r.order).toEqual([2, 3, 0, 1]);
+    expect(r.points[2]).toBe(15 + 20);
+    expect(r.points[1]).toBe(-5 - 20);
+  });
+});
+
+describe('三麻', () => {
+  const sanma = (rules: Partial<Rules> = {}, dealer: Seat = 0, empty: Seat = 3) =>
+    makeEvent({ type: 'start', rules: { ...DEFAULT_SANMA_RULES, ...rules }, names: ['', '', '', ''], dealerSeat: dealer, emptySeat: empty });
+
+  it('空席を除いた3人で始まり、各場は3局', () => {
+    const s = run(sanma({}, 2, 0));
+    expect(s.seats).toEqual([1, 2, 3]);
+    expect(s.scores).toEqual([0, 35000, 35000, 35000]);
+    expect(seatWind(s, 2)).toBe('東');
+    expect(seatWind(s, 3)).toBe('南');
+    expect(seatWind(s, 1)).toBe('西');
+    expect(roundLabel(3, 3)).toBe('南1局');
+  });
+
+  it('親が流れると、空席を飛ばして次の人が親になる', () => {
+    const s = run(sanma({}, 2, 3), draw());
+    expect(dealerSeat(s)).toBe(0);
+  });
+
+  it('ツモ損あり：子の満貫ツモは 2000/4000 の計6000', () => {
+    const s = run(sanma(), tsumo(1, mangan));
+    expect(s.scores).toEqual([31000, 41000, 33000, 0]);
+  });
+
+  it('ツモ損なし（折半）：子の満貫ツモは 3000/5000、親の満貫ツモは 6000オール', () => {
+    const a = run(sanma({ sanmaTsumo: 'split' }), tsumo(1, mangan));
+    expect(a.scores).toEqual([30000, 43000, 32000, 0]);
+    const b = run(sanma({ sanmaTsumo: 'split' }), tsumo(0, mangan));
+    expect(b.scores).toEqual([47000, 29000, 29000, 0]);
+  });
+
+  it('本場1000点：ロンは1000点、ツモは支払う人がそれぞれ1000点', () => {
+    const s = run(sanma(), draw(0), ron(1, { seat: 2, value: hf(1, 30) }));
+    // 流局で親(0)が+2000、1と2が−1000ずつ。東1局1本場で2が1から1000+1000
+    expect(s.scores).toEqual([37000, 32000, 36000, 0]);
+    const t = run(sanma(), draw(0), tsumo(2, hf(1, 30)));
+    // 子ツモ 300/500 に各1000点
+    expect(t.scores).toEqual([37000 - 1500, 34000 - 1300, 34000 + 2800, 0]);
+  });
+
+  it('ノーテン罰符は合計2000点', () => {
+    expect(run(sanma(), draw(1)).scores).toEqual([34000, 37000, 34000, 0]);
+    expect(run(sanma(), draw(1, 2)).scores).toEqual([33000, 36000, 36000, 0]);
+  });
+
+  it('ダブロンの頭ハネは空席を飛ばす', () => {
+    // 放銃者2の下家は（空席3を飛ばして）0
+    const s = run(sanma(), riichi(1), ron(2, { seat: 1, value: hf(1, 30) }, { seat: 0, value: hf(1, 30) }));
+    expect(s.scores[0]).toBe(35000 + 1500 + 1000);
+    expect(s.scores[1]).toBe(35000 - 1000 + 1000);
+  });
+
+  it('半荘は南3局がオーラスで、全員40000点未満なら西入', () => {
+    const s = run(sanma(), edit([35000, 35000, 35000, 0], 5), draw());
+    expect(s.ended).toBe(false);
+    expect(roundLabel(s.roundIndex, 3)).toBe('西1局');
+    const t = run(sanma({ extension: false }), edit([35000, 35000, 35000, 0], 5), draw());
+    expect(t.ended).toBe(true);
+  });
+
+  it('ウマ±15・オカ+15で、合計が0になる', () => {
+    const s = run(sanma({ extension: false }), edit([50000, 35000, 20000, 0], 5), draw());
+    const r = finalResult(s);
+    expect(r.order).toEqual([0, 1, 2]);
+    expect(r.points[1]).toBe(-5);
+    expect(r.points[2]).toBe(-20 - 15);
+    expect(r.points[0]).toBe(25 + 15);
+    expect(r.points[3]).toBe(0);
   });
 });

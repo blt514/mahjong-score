@@ -1,6 +1,6 @@
 import type { GameEvent, Seat } from '../domain/events';
 import { replay } from '../domain/game';
-import { DEFAULT_RULES, validateRules, type Rules } from '../domain/rules';
+import { normalizeRules, validateRules, type Rules } from '../domain/rules';
 
 /** 対局データの保存形式の版 */
 export const SCHEMA_VERSION = 1;
@@ -31,6 +31,8 @@ export interface LastSetup {
   names: [string, string, string, string];
   rules: Rules;
   dealerSeat: Seat;
+  /** 三麻で空いている席 */
+  emptySeat?: Seat;
 }
 
 /** ストレージの読み書き（テストでは差し替える） */
@@ -62,7 +64,7 @@ export function isValidGame(g: SavedGame): boolean {
   if (g.events.length === 0) return false;
   const first = g.events[0];
   if (first.type !== 'start') return false;
-  if (validateRules({ ...DEFAULT_RULES, ...first.rules }).length > 0) return false;
+  if (validateRules(normalizeRules(first.rules)).length > 0) return false;
   try {
     return replay(g.events) !== null;
   } catch {
@@ -164,10 +166,14 @@ export function savePrefs(p: Prefs, store: KeyValueStore | null = defaultStore()
 export function loadLastSetup(store: KeyValueStore | null = defaultStore()): LastSetup | null {
   const s = readJson<LastSetup>(LAST_SETUP_KEY, store);
   if (!s || !Array.isArray(s.names) || s.names.length !== 4) return null;
-  const rules = { ...DEFAULT_RULES, ...s.rules };
+  const rules = normalizeRules(s.rules);
   if (validateRules(rules).length > 0) return null;
-  const dealerSeat = [0, 1, 2, 3].includes(s.dealerSeat) ? s.dealerSeat : 0;
-  return { names: s.names.map((n) => String(n ?? '')) as LastSetup['names'], rules, dealerSeat };
+  const valid = (x: unknown): x is Seat => x === 0 || x === 1 || x === 2 || x === 3;
+  const emptySeat = rules.players === 3 && valid(s.emptySeat) ? s.emptySeat : undefined;
+  if (rules.players === 3 && emptySeat === undefined) return null;
+  let dealerSeat: Seat = valid(s.dealerSeat) ? s.dealerSeat : 0;
+  if (dealerSeat === emptySeat) dealerSeat = ((dealerSeat + 1) % 4) as Seat;
+  return { names: s.names.map((n) => String(n ?? '')) as LastSetup['names'], rules, dealerSeat, emptySeat };
 }
 
 export function saveLastSetup(s: LastSetup, store: KeyValueStore | null = defaultStore()): void {

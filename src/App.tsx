@@ -98,7 +98,7 @@ export default function App() {
   const start = (s: LastSetup) => {
     saveLastSetup(s);
     setNotice(undefined);
-    setEvents([makeEvent({ type: 'start', rules: s.rules, names: s.names, dealerSeat: s.dealerSeat })]);
+    setEvents([makeEvent({ type: 'start', rules: s.rules, names: s.names, dealerSeat: s.dealerSeat, emptySeat: s.emptySeat })]);
     close();
   };
 

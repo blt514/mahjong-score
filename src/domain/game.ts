@@ -1,6 +1,6 @@
 import type { DrawEvent, GameEvent, GameStartedEvent, ManualEditEvent, Seat, WinEvent } from './events';
 import { SEATS } from './events';
-import { lastRoundIndex, NOTEN_PENALTY, RIICHI_STICK, type Rules } from './rules';
+import { lastRoundIndex, normalizeRules, notenPenalty, RIICHI_STICK, type Rules } from './rules';
 import { handValueLabel, payment, paymentLabel } from './score';
 
 export type Scores = [number, number, number, number];
@@ -10,10 +10,13 @@ export type EndReason = 'finished' | 'tobi' | 'agariYame';
 export interface GameState {
   rules: Rules;
   names: [string, string, string, string];
+  /** 対局に参加している席（手番の順）。三麻では空席を除いた3席 */
+  seats: Seat[];
   /** 起家の席 */
   startDealer: Seat;
+  /** 席ごとの点数（空席は0のまま） */
   scores: Scores;
-  /** 0 = 東1局、4 = 南1局、8 = 西1局 … */
+  /** 0 = 東1局。1つの場は人数と同じ局数（4人打ちなら4 = 南1局、三麻なら3 = 南1局） */
   roundIndex: number;
   honba: number;
   /** 供託のリーチ棒の本数 */
@@ -31,23 +34,28 @@ const WIND = ['東', '南', '西', '北'] as const;
 
 const zero = (): Scores => [0, 0, 0, 0];
 
-export function dealerSeat(s: Pick<GameState, 'startDealer' | 'roundIndex'>): Seat {
-  return ((s.startDealer + (s.roundIndex % 4)) % 4) as Seat;
+type RoundPos = Pick<GameState, 'startDealer' | 'roundIndex' | 'seats'>;
+
+export function dealerSeat(s: RoundPos): Seat {
+  const n = s.seats.length;
+  const start = s.seats.indexOf(s.startDealer);
+  return s.seats[(start + (s.roundIndex % n)) % n];
 }
 
 /** 席の自風（0=東 … 3=北） */
-export function seatWindIndex(s: Pick<GameState, 'startDealer' | 'roundIndex'>, seat: Seat): number {
-  return (seat - dealerSeat(s) + 4) % 4;
+export function seatWindIndex(s: RoundPos, seat: Seat): number {
+  const n = s.seats.length;
+  return (s.seats.indexOf(seat) - s.seats.indexOf(dealerSeat(s)) + n) % n;
 }
 
-export function seatWind(s: Pick<GameState, 'startDealer' | 'roundIndex'>, seat: Seat): string {
+export function seatWind(s: RoundPos, seat: Seat): string {
   return WIND[seatWindIndex(s, seat)];
 }
 
 /** 「東1局」などの表示 */
-export function roundLabel(roundIndex: number): string {
-  const wind = WIND[Math.floor(roundIndex / 4) % 4];
-  return `${wind}${(roundIndex % 4) + 1}局`;
+export function roundLabel(roundIndex: number, players = 4): string {
+  const wind = WIND[Math.floor(roundIndex / players) % 4];
+  return `${wind}${(roundIndex % players) + 1}局`;
 }
 
 /** 席の表示名（名前がなければ自風） */
@@ -56,13 +64,22 @@ export function seatName(s: GameState, seat: Seat): string {
   return n || `${seatWind(s, seat)}家`;
 }
 
+export function isActive(s: Pick<GameState, 'seats'>, seat: Seat): boolean {
+  return s.seats.includes(seat);
+}
+
 export function initialState(e: GameStartedEvent): GameState {
-  const p = e.rules.startingPoints;
+  const rules = normalizeRules(e.rules);
+  const empty = rules.players === 3 ? e.emptySeat : undefined;
+  const seats = SEATS.filter((s) => s !== empty);
+  const startDealer = seats.includes(e.dealerSeat) ? e.dealerSeat : seats[0];
+  const p = rules.startingPoints;
   return {
-    rules: e.rules,
+    rules,
     names: e.names,
-    startDealer: e.dealerSeat,
-    scores: [p, p, p, p],
+    seats,
+    startDealer,
+    scores: SEATS.map((s) => (seats.includes(s) ? p : 0)) as Scores,
     roundIndex: 0,
     honba: 0,
     kyotaku: 0,
@@ -73,27 +90,30 @@ export function initialState(e: GameStartedEvent): GameState {
 
 /** 起家に近い順の並び（同点の順位決めに使う） */
 function seatOrderFromStart(s: GameState, seat: Seat): number {
-  return (seat - s.startDealer + 4) % 4;
+  const n = s.seats.length;
+  return (s.seats.indexOf(seat) - s.seats.indexOf(s.startDealer) + n) % n;
 }
 
 /** 順位の順に並べた席（同点は起家に近い人が上） */
 export function ranking(s: GameState, scores: Scores = s.scores): Seat[] {
-  return [...SEATS].sort((a, b) => scores[b] - scores[a] || seatOrderFromStart(s, a) - seatOrderFromStart(s, b));
+  return [...s.seats].sort((a, b) => scores[b] - scores[a] || seatOrderFromStart(s, a) - seatOrderFromStart(s, b));
 }
 
 export function canRiichi(s: GameState, seat: Seat): boolean {
-  if (s.ended || s.riichi[seat]) return false;
+  if (s.ended || !isActive(s, seat) || s.riichi[seat]) return false;
   if (s.rules.tobi && s.scores[seat] < RIICHI_STICK) return false;
   return true;
 }
+
+const activeScores = (s: GameState) => s.seats.map((x) => s.scores[x]);
 
 /** オーラス・延長戦を過ぎたか（局が進んだ後の状態で判定） */
 function isPastEnd(s: GameState): boolean {
   const last = lastRoundIndex(s.rules);
   if (s.roundIndex <= last) return false;
   if (!s.rules.extension) return true;
-  if (s.scores.some((x) => x >= s.rules.extensionTarget)) return true;
-  return s.roundIndex > last + 4;
+  if (activeScores(s).some((x) => x >= s.rules.extensionTarget)) return true;
+  return s.roundIndex > last + s.seats.length;
 }
 
 /**
@@ -114,40 +134,44 @@ function advance(s: GameState, renchan: boolean, dealerWon: boolean, addHonba: b
   };
 
   // 飛び（本場・供託・ノーテン罰符をすべて精算した後に判定。0点ちょうどは続行）
-  if (s.rules.tobi && next.scores.some((x) => x < 0)) return { ...next, ended: true, endReason: 'tobi' };
+  if (s.rules.tobi && activeScores(next).some((x) => x < 0)) return { ...next, ended: true, endReason: 'tobi' };
 
   // オーラスの和了止め（親が単独トップのときだけ。延長戦ありなら基準点以上も必要）
   if (prevRound === last && dealerWon) {
     const top = ranking(next)[0];
-    const sole = next.scores.filter((x) => x === next.scores[top]).length === 1;
+    const sole = activeScores(next).filter((x) => x === next.scores[top]).length === 1;
     const reached = !s.rules.extension || next.scores[dealer] >= s.rules.extensionTarget;
     if (top === dealer && sole && reached) return { ...next, ended: true, endReason: 'agariYame' };
   }
 
-  // 延長場の4局目は、連荘しても終わる
-  if (renchan && prevRound === last + 4 && s.rules.extension) return { ...next, ended: true, endReason: 'finished' };
+  // 延長場の最後の局は、連荘しても終わる
+  if (renchan && prevRound === last + s.seats.length && s.rules.extension) {
+    return { ...next, ended: true, endReason: 'finished' };
+  }
 
   if (isPastEnd(next)) return { ...next, ended: true, endReason: 'finished' };
   return next;
 }
 
 /** ロン・ツモの和了者を頭ハネ順（放銃者の下家から）に並べる */
-export function orderWinners<T extends { seat: Seat }>(winners: T[], loser: Seat | undefined): T[] {
+export function orderWinners<T extends { seat: Seat }>(winners: T[], loser: Seat | undefined, seats: Seat[] = [...SEATS]): T[] {
   if (loser === undefined) return winners.slice(0, 1);
-  return [...winners].sort((a, b) => ((a.seat - loser + 4) % 4) - ((b.seat - loser + 4) % 4));
+  const n = seats.length;
+  const pos = (seat: Seat) => (seats.indexOf(seat) - seats.indexOf(loser) + n) % n;
+  return [...winners].sort((a, b) => pos(a.seat) - pos(b.seat));
 }
 
 function applyWin(s: GameState, e: WinEvent): GameState {
   if (e.winners.length === 0) return s;
-  if (e.winType === 'ron' && e.loser === undefined) return s;
+  if (e.winType === 'ron' && (e.loser === undefined || !isActive(s, e.loser))) return s;
   const dealer = dealerSeat(s);
   const winners = orderWinners(
-    e.winners.filter((w) => w.seat !== e.loser),
+    e.winners.filter((w) => w.seat !== e.loser && isActive(s, w.seat)),
     e.winType === 'ron' ? e.loser : undefined,
+    s.seats,
   );
   if (winners.length === 0) return s;
   const deltas = zero();
-  const honbaTotal = s.rules.honbaValue * s.honba;
 
   winners.forEach((w, i) => {
     const isDealer = w.seat === dealer;
@@ -155,12 +179,12 @@ function applyWin(s: GameState, e: WinEvent): GameState {
     const first = i === 0;
     if (p.type === 'ron') {
       const loser = e.loser as Seat;
-      const amount = p.amount + (first ? honbaTotal : 0);
+      const amount = p.amount + (first ? s.rules.honbaRon * s.honba : 0);
       deltas[loser] -= amount;
       deltas[w.seat] += amount;
     } else {
-      const honbaEach = honbaTotal / 3;
-      for (const seat of SEATS) {
+      const honbaEach = s.rules.honbaTsumoEach * s.honba;
+      for (const seat of s.seats) {
         if (seat === w.seat) continue;
         const base = p.type === 'tsumoDealer' ? p.each : seat === dealer ? p.fromDealer : p.fromNonDealer;
         deltas[seat] -= base + honbaEach;
@@ -177,12 +201,14 @@ function applyWin(s: GameState, e: WinEvent): GameState {
 }
 
 function applyDraw(s: GameState, e: DrawEvent): GameState {
-  const tenpai = new Set(e.tenpai);
+  const tenpai = new Set(e.tenpai.filter((x) => isActive(s, x)));
   const n = tenpai.size;
+  const total = s.seats.length;
+  const penalty = notenPenalty(s.rules);
   const deltas = zero();
-  if (n > 0 && n < 4) {
-    for (const seat of SEATS) {
-      deltas[seat] = tenpai.has(seat) ? NOTEN_PENALTY / n : -NOTEN_PENALTY / (4 - n);
+  if (n > 0 && n < total) {
+    for (const seat of s.seats) {
+      deltas[seat] = tenpai.has(seat) ? penalty / n : -penalty / (total - n);
     }
   }
   const scores = s.scores.map((x, i) => x + deltas[i]) as Scores;
@@ -193,10 +219,11 @@ function applyDraw(s: GameState, e: DrawEvent): GameState {
 }
 
 function applyEdit(s: GameState, e: ManualEditEvent): GameState {
-  const deltas = e.scores.map((x, i) => x - s.scores[i]) as Scores;
+  const scores = SEATS.map((seat) => (isActive(s, seat) ? e.scores[seat] : 0)) as Scores;
+  const deltas = scores.map((x, i) => x - s.scores[i]) as Scores;
   const next: GameState = {
     ...s,
-    scores: [...e.scores],
+    scores,
     roundIndex: e.roundIndex,
     honba: e.honba,
     kyotaku: e.kyotaku,
@@ -206,7 +233,7 @@ function applyEdit(s: GameState, e: ManualEditEvent): GameState {
     lastEventId: e.id,
   };
   // 手動修正の後も終局判定をやり直す
-  if (s.rules.tobi && next.scores.some((x) => x < 0)) return { ...next, ended: true, endReason: 'tobi' };
+  if (s.rules.tobi && activeScores(next).some((x) => x < 0)) return { ...next, ended: true, endReason: 'tobi' };
   if (isPastEnd(next)) return { ...next, ended: true, endReason: 'finished' };
   return next;
 }
@@ -241,21 +268,59 @@ export function replay(events: readonly GameEvent[]): GameState | null {
   return rest.reduce(applyEvent, initialState(first));
 }
 
+/** 1000点単位に五捨六入する（500点以下は切り捨て、600点以上は切り上げ。マイナスも絶対値で同じ） */
+export function roundGoshaRokunyu(points: number): number {
+  const sign = points < 0 ? -1 : 1;
+  const k = Math.floor((Math.abs(points) + 400) / 1000);
+  return k === 0 ? 0 : sign * k;
+}
+
 export interface FinalResult {
   /** 順位順の席 */
   order: Seat[];
-  /** 供託を1位に加えた後の点数 */
+  /** 供託を1位に加えた後の素点 */
   scores: Scores;
   /** 1位に加えた供託の本数 */
   kyotakuToTop: number;
+  /** 最終スコア（1000点単位。ウマ・オカ込み） */
+  points: Scores;
+  /** 最終スコアのうちウマの分 */
+  uma: Scores;
+  /** 最終スコアのうちオカの分（1位だけ） */
+  oka: Scores;
 }
 
-/** 終局時の結果（残った供託は同点処理後の1位へ） */
+/**
+ * 終局時の結果。
+ * 残った供託は同点処理後の1位へ。2位以下は（素点−返し点）を五捨六入し、1位は合計が0になるように決める（オカ込み）。
+ * その後、順位ごとのウマを加える。
+ */
 export function finalResult(s: GameState): FinalResult {
-  const order = ranking(s);
+  const first = ranking(s);
   const scores = [...s.scores] as Scores;
-  scores[order[0]] += s.kyotaku * RIICHI_STICK;
-  return { order: ranking(s, scores), scores, kyotakuToTop: s.kyotaku };
+  scores[first[0]] += s.kyotaku * RIICHI_STICK;
+  const order = ranking(s, scores);
+  const points = zero();
+  const uma = zero();
+  const okaPts = zero();
+  let others = 0;
+  order.slice(1).forEach((seat) => {
+    points[seat] = roundGoshaRokunyu(scores[seat] - s.rules.returnPoints);
+    others += points[seat];
+  });
+  const top = order[0];
+  points[top] = -others;
+  okaPts[top] = ((s.rules.returnPoints - s.rules.startingPoints) * s.seats.length) / 1000;
+  order.forEach((seat, i) => {
+    uma[seat] = s.rules.uma[i] ?? 0;
+    points[seat] += uma[seat];
+  });
+  return { order, scores, kyotakuToTop: s.kyotaku, points, uma, oka: okaPts };
+}
+
+/** 最終スコアの表示（+45 / −12 / ±0） */
+export function formatPoints(p: number): string {
+  return p > 0 ? `+${p}` : p < 0 ? `−${-p}` : '±0';
 }
 
 /** 取り消すイベントの説明（「南家 ロン 7700」など） */

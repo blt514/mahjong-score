@@ -1,5 +1,5 @@
 import type { Seat } from '../domain/events';
-import { seatName, seatWind, type GameState } from '../domain/game';
+import { isActive, seatName, seatWind, type GameState } from '../domain/game';
 
 /**
  * 卓の配置を縮小した図。見ている人（perspective）の席を下にして、
@@ -29,7 +29,8 @@ export function SeatPicker({
     <div className="seat-picker">
       {positions.map((pos, k) => {
         const seat = ((perspective + k) % 4) as Seat;
-        const isDisabled = disabled.includes(seat);
+        const empty = !isActive(state, seat);
+        const isDisabled = empty || disabled.includes(seat);
         const isSelected = selected.includes(seat);
         return (
           <button
@@ -40,8 +41,14 @@ export function SeatPicker({
             aria-pressed={isSelected}
             onClick={() => onPick(seat)}
           >
-            <span className="picker-wind">{seatWind(state, seat)}</span>
-            <span className="picker-name">{showSelf && k === 0 ? `${seatName(state, seat)}（自分）` : seatName(state, seat)}</span>
+            {empty ? (
+              <span className="picker-name">空席</span>
+            ) : (
+              <>
+                <span className="picker-wind">{seatWind(state, seat)}</span>
+                <span className="picker-name">{showSelf && k === 0 ? `${seatName(state, seat)}（自分）` : seatName(state, seat)}</span>
+              </>
+            )}
             {marks[seat] && <span className="picker-mark">{marks[seat]}</span>}
             {isSelected && <span className="picker-check">✓ 選択中</span>}
           </button>

@@ -24,6 +24,8 @@ export interface GameStartedEvent extends EventBase {
   names: [string, string, string, string];
   /** 起家の席 */
   dealerSeat: Seat;
+  /** 三麻で空いている席 */
+  emptySeat?: Seat;
 }
 
 export interface RiichiEvent extends EventBase {

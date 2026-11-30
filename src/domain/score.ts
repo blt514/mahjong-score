@@ -63,17 +63,25 @@ export function basePoints(value: HandValue, rules: Pick<Rules, 'kiriageMangan'>
   return b;
 }
 
-/** 支払いを計算する */
-export function payment(
-  value: HandValue,
-  winType: WinType,
-  isDealer: boolean,
-  rules: Pick<Rules, 'kiriageMangan'>,
-): Payment {
+/** 支払いの計算に使うルール（人数と三麻のツモは省略時4人打ち） */
+export type PaymentRules = Pick<Rules, 'kiriageMangan'> & Partial<Pick<Rules, 'players' | 'sanmaTsumo'>>;
+
+/**
+ * 支払いを計算する。
+ * 三麻のツモ損なし（折半）では、いない北家の分を残りの2人で折半して上乗せする（100点単位で切り上げ）。
+ */
+export function payment(value: HandValue, winType: WinType, isDealer: boolean, rules: PaymentRules): Payment {
   const b = basePoints(value, rules);
   if (winType === 'ron') return { type: 'ron', amount: ceil100(b * (isDealer ? 6 : 4)) };
-  if (isDealer) return { type: 'tsumoDealer', each: ceil100(b * 2) };
-  return { type: 'tsumoNonDealer', fromNonDealer: ceil100(b), fromDealer: ceil100(b * 2) };
+  const split = rules.players === 3 && rules.sanmaTsumo === 'split';
+  if (isDealer) {
+    const each = ceil100(b * 2);
+    return { type: 'tsumoDealer', each: split ? each + ceil100(each / 2) : each };
+  }
+  const fromNonDealer = ceil100(b);
+  const fromDealer = ceil100(b * 2);
+  const extra = split ? ceil100(fromNonDealer / 2) : 0;
+  return { type: 'tsumoNonDealer', fromNonDealer: fromNonDealer + extra, fromDealer: fromDealer + extra };
 }
 
 /** 支払いの合計（和了者が受け取る素点） */
@@ -119,7 +127,7 @@ export interface ValueOption {
   paymentText: string;
 }
 
-function option(value: HandValue, winType: WinType, isDealer: boolean, rules: Pick<Rules, 'kiriageMangan'>): ValueOption {
+function option(value: HandValue, winType: WinType, isDealer: boolean, rules: PaymentRules): ValueOption {
   const p = payment(value, winType, isDealer, rules);
   return { value, payment: p, label: handValueLabel(value), paymentText: paymentLabel(p) };
 }
@@ -131,7 +139,7 @@ export function hanfuOptions(
   han: number,
   winType: WinType,
   isDealer: boolean,
-  rules: Pick<Rules, 'kiriageMangan'>,
+  rules: PaymentRules,
 ): ValueOption[] {
   return FU_LIST.filter((fu) => isValidHanFu(han, fu, winType))
     .map((fu) => ({ kind: 'hanfu', han, fu }) as HandValue)
@@ -140,7 +148,7 @@ export function hanfuOptions(
 }
 
 /** 満貫以上のボタン */
-export function limitOptions(winType: WinType, isDealer: boolean, rules: Pick<Rules, 'kiriageMangan'>): ValueOption[] {
+export function limitOptions(winType: WinType, isDealer: boolean, rules: PaymentRules): ValueOption[] {
   const values: HandValue[] = [
     { kind: 'limit', limit: 'mangan' },
     { kind: 'limit', limit: 'haneman' },
@@ -157,7 +165,7 @@ export function limitOptions(winType: WinType, isDealer: boolean, rules: Pick<Ru
  * 点数で選ぶときのボタン。同じ支払いになる組み合わせは1つにまとめ、安い順に並べる。
  * label には、その支払いになる代表的な翻符を入れる。
  */
-export function pointOptions(winType: WinType, isDealer: boolean, rules: Pick<Rules, 'kiriageMangan'>): ValueOption[] {
+export function pointOptions(winType: WinType, isDealer: boolean, rules: PaymentRules): ValueOption[] {
   const map = new Map<string, ValueOption & { labels: string[] }>();
   const all = [...HAN_TABS.flatMap((h) => hanfuOptions(h, winType, isDealer, rules))];
   for (const o of all) {

@@ -47,9 +47,9 @@ export function WinDialog({
     if (winType === 'ron' && loser === null) return null;
     const winners = entries.map((e) => ({ seat: e.seat, value: e.value as HandValue }));
     return winType === 'ron'
-      ? { type: 'win', winType, loser: loser as Seat, winners: orderWinners(winners, loser as Seat) }
+      ? { type: 'win', winType, loser: loser as Seat, winners: orderWinners(winners, loser as Seat, state.seats) }
       : { type: 'win', winType, winners };
-  }, [entries, loser, winType]);
+  }, [entries, loser, winType, state.seats]);
 
   const preview = useMemo(() => (newEvent ? applyEvent(state, makeEvent(newEvent)) : null), [newEvent, state]);
 
@@ -135,7 +135,7 @@ export function WinDialog({
   }
 
   // 確認
-  const ordered = winType === 'ron' && loser !== null ? orderWinners(entries, loser) : entries;
+  const ordered = winType === 'ron' && loser !== null ? orderWinners(entries, loser, state.seats) : entries;
   return (
     <Dialog
       deg={deg}
@@ -184,7 +184,7 @@ export function WinDialog({
         })}
       </div>
       {winType === 'ron' && loser !== null && <p className="hint">{name(loser)}から</p>}
-      {winType === 'ron' && entries.length < 3 && (
+      {winType === 'ron' && entries.length < state.seats.length - 1 && (
         <button type="button" className="btn wide" onClick={() => setStep({ kind: 'addWinner' })}>
           ＋ 他にもロンした人を追加（ダブロン）
         </button>

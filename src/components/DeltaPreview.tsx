@@ -6,7 +6,7 @@ export const formatDelta = (d: number) => (d > 0 ? `+${d}` : d < 0 ? `−${-d}` 
 /** 確定するとどう点数が動くかの一覧 */
 export function DeltaPreview({ state, after, perspective }: { state: GameState; after: GameState; perspective: Seat }) {
   const deltas: Scores = after.lastDeltas ?? [0, 0, 0, 0];
-  const order = SEATS.map((_, k) => ((perspective + k) % 4) as Seat);
+  const order = SEATS.map((_, k) => ((perspective + k) % 4) as Seat).filter((s) => state.seats.includes(s));
   return (
     <table className="delta-preview">
       <tbody>

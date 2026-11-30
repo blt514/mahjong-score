@@ -1,5 +1,5 @@
 import type { Seat } from '../domain/events';
-import { finalResult, seatName, type GameState } from '../domain/game';
+import { finalResult, formatPoints, seatName, type GameState } from '../domain/game';
 import { Dialog } from './Dialog';
 
 /** 区画をタップしたときのメニュー */
@@ -157,11 +157,22 @@ export function ResultDialog({
         {r.order.map((seat, i) => (
           <li key={seat}>
             <span className="rank">{i + 1}位</span>
-            <span className="result-name">{seatName(state, seat)}</span>
-            <span className="result-score">{r.scores[seat]}</span>
+            <span className="result-name">
+              {seatName(state, seat)}
+              <small>
+                {r.scores[seat]}点・ウマ{formatPoints(r.uma[seat])}
+                {r.oka[seat] !== 0 && `・オカ${formatPoints(r.oka[seat])}`}
+              </small>
+            </span>
+            <span className={`result-points ${r.points[seat] > 0 ? 'plus' : r.points[seat] < 0 ? 'minus' : ''}`}>
+              {formatPoints(r.points[seat])}
+            </span>
           </li>
         ))}
       </ol>
+      <p className="hint">
+        最終スコアは（素点−返し点{state.rules.returnPoints}点）を1000点単位で五捨六入し、1位は合計が0になるように決めています（オカ込み）。
+      </p>
       {r.kyotakuToTop > 0 && <p className="hint">残った供託 {r.kyotakuToTop}本（{r.kyotakuToTop * 1000}点）は1位に加えています</p>}
     </Dialog>
   );

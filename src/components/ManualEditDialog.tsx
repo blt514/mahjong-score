@@ -23,11 +23,11 @@ export function ManualEditDialog({
   const [honba, setHonba] = useState(state.honba);
   const [kyotaku, setKyotaku] = useState(state.kyotaku);
 
-  const expectedTotal = state.rules.startingPoints * 4;
+  const expectedTotal = state.rules.startingPoints * state.seats.length;
   const total = scores.reduce((a, b) => a + b, 0) + kyotaku * 1000;
-  const maxRound = lastRoundIndex(state.rules) + 4;
+  const maxRound = lastRoundIndex(state.rules) + state.seats.length;
   const rounds = Array.from({ length: maxRound + 1 }, (_, i) => i);
-  const order = SEATS.map((_, k) => ((perspective + k) % 4) as Seat);
+  const order = SEATS.map((_, k) => ((perspective + k) % 4) as Seat).filter((s) => state.seats.includes(s));
 
   const setScore = (seat: Seat, v: number) => setScores(scores.map((x, i) => (i === seat ? v : x)) as Scores);
   const num = (v: string) => (Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : 0);
@@ -90,7 +90,7 @@ export function ManualEditDialog({
           <select value={roundIndex} onChange={(e) => setRoundIndex(Number(e.target.value))}>
             {rounds.map((r) => (
               <option key={r} value={r}>
-                {roundLabel(r)}
+                {roundLabel(r, state.seats.length)}
               </option>
             ))}
           </select>

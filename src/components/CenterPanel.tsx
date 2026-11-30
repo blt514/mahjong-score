@@ -10,7 +10,7 @@ function Info({ state }: { state: GameState }) {
         </>
       ) : (
         <>
-          <span className="round">{roundLabel(state.roundIndex)}</span>
+          <span className="round">{roundLabel(state.roundIndex, state.seats.length)}</span>
           <span className="sub">
             {state.honba}本場・供託{state.kyotaku}
           </span>

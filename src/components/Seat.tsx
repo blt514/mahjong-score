@@ -1,5 +1,5 @@
 import type { Seat as SeatNo } from '../domain/events';
-import { dealerSeat, finalResult, seatName, seatWind, type GameState } from '../domain/game';
+import { dealerSeat, finalResult, formatPoints, isActive, seatName, seatWind, type GameState } from '../domain/game';
 import { formatDelta } from './DeltaPreview';
 import { Rotated, seatRotation } from './Rotated';
 
@@ -21,7 +21,19 @@ export function Seat({
   onTap: () => void;
   onRiichiCancel: () => void;
 }) {
-  const isDealer = dealerSeat(state) === seat;
+  if (!isActive(state, seat)) {
+    return (
+      <div className={`seat-area ${POS[seat]}`}>
+        <Rotated deg={seatRotation(seat)}>
+          <div className="seat empty" aria-label="空席">
+            <span className="empty-label">空席</span>
+          </div>
+        </Rotated>
+      </div>
+    );
+  }
+
+  const isDealer = !state.ended && dealerSeat(state) === seat;
   const delta = state.lastDeltas?.[seat] ?? 0;
   const result = state.ended ? finalResult(state) : null;
   const rank = result ? result.order.indexOf(seat) + 1 : null;
@@ -43,6 +55,11 @@ export function Seat({
             {rank !== null && <span className="rank-badge">{rank}位</span>}
           </span>
           <span className="score">{score}</span>
+          {result && (
+            <span className={`final-points ${result.points[seat] > 0 ? 'plus' : result.points[seat] < 0 ? 'minus' : ''}`}>
+              {formatPoints(result.points[seat])}
+            </span>
+          )}
           {state.riichi[seat] && (
             <span className="riichi-stick" aria-hidden="true">
               <span className="stick">
