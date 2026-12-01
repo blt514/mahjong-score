@@ -65,6 +65,7 @@ describe('読み込むデータの検証', () => {
     ['和了方法が不明', 2, { winType: 'steal' }],
     ['満貫以上の名前が不明', 2, { winners: [{ seat: 2, value: { kind: 'limit', limit: 'super' } }] }],
     ['聴牌が真偽値でなく文字', 3, { tenpai: ['1'] }],
+    ['聴牌やめが文字列', 3, { stop: 'yes' }],
     ['供託が文字列', 4, { kyotaku: '5' }],
     ['本場が負の数', 4, { honba: -1 }],
     ['局が小数', 4, { roundIndex: 1.5 }],

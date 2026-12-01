@@ -213,3 +213,16 @@ describe('表示', () => {
     expect(sessionText(x, 'none').split('\n')[0]).toBe('結果（1回・1000点単位）');
   });
 });
+
+describe('和了止めの後の手動修正', () => {
+  it('点数だけを直しても、集計から外れない', () => {
+    // 南4局（親は3）で親が単独トップのロン → 和了止め
+    const game = [start(['A', 'B', 'C', 'D']), edit([20000, 20000, 20000, 40000], 7), ron(0, { seat: 3, value: hf(1, 30) })];
+    const s1 = syncSession(null, [], game, 1000);
+    expect(s1?.games).toHaveLength(1);
+    const fix = makeEvent({ type: 'edit', scores: [18400, 20000, 20000, 41600], roundIndex: 7, honba: 1, kyotaku: 0 }, at());
+    const s2 = syncSession(s1, [], [...game, fix], 2000);
+    expect(s2?.games).toHaveLength(1);
+    expect(s2?.games[0].results.find((r) => r.name === 'D')?.raw).toBe(41600);
+  });
+});

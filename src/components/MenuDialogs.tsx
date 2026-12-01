@@ -114,7 +114,7 @@ export function UndoDialog({
   );
 }
 
-const END_REASON = { finished: '終局', tobi: '飛びで終局', agariYame: '和了止めで終局' } as const;
+const END_REASON = { finished: '終局', tobi: '飛びで終局', agariYame: '和了止めで終局', tenpaiYame: '聴牌やめで終局' } as const;
 
 /** 終局の結果 */
 export function ResultDialog({

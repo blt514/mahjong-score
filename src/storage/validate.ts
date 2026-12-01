@@ -92,7 +92,12 @@ export function isValidEvent(x: unknown, start?: { players: 3 | 4; emptySeat?: S
         (x.loser === undefined || active(x.loser))
       );
     case 'draw':
-      return Array.isArray(x.tenpai) && x.tenpai.length <= 4 && x.tenpai.every(active);
+      return (
+        Array.isArray(x.tenpai) &&
+        x.tenpai.length <= 4 &&
+        x.tenpai.every(active) &&
+        (x.stop === undefined || typeof x.stop === 'boolean')
+      );
     case 'edit':
       return (
         Array.isArray(x.scores) &&

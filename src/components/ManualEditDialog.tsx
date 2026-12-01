@@ -25,7 +25,9 @@ export function ManualEditDialog({
 
   const expectedTotal = state.rules.startingPoints * state.seats.length;
   const total = scores.reduce((a, b) => a + b, 0) + kyotaku * 1000;
-  const maxRound = lastRoundIndex(state.rules) + state.seats.length;
+  // 延長戦なしなら、オーラスまで。延長戦ありなら延長場まで選べる
+  // 今の局（終局後はオーラスの次の局になっている）は必ず選べるようにする
+  const maxRound = Math.max(state.roundIndex, lastRoundIndex(state.rules) + (state.rules.extension ? state.seats.length : 0));
   const rounds = Array.from({ length: maxRound + 1 }, (_, i) => i);
   const order = SEATS.map((_, k) => ((perspective + k) % 4) as Seat).filter((s) => state.seats.includes(s));
 

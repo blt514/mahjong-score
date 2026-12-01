@@ -5,7 +5,7 @@ import { handValueLabel, payment, paymentLabel } from './score';
 
 export type Scores = [number, number, number, number];
 
-export type EndReason = 'finished' | 'tobi' | 'agariYame';
+export type EndReason = 'finished' | 'tobi' | 'agariYame' | 'tenpaiYame';
 
 export interface GameState {
   rules: Rules;
@@ -215,25 +215,38 @@ function applyDraw(s: GameState, e: DrawEvent): GameState {
   const dealerTenpai = tenpai.has(dealerSeat(s));
   const settled: GameState = { ...s, scores, lastDeltas: deltas, lastEventId: e.id };
   // 流局は親が流れても本場+1
-  return advance(settled, dealerTenpai, false, true);
+  const next = advance(settled, dealerTenpai, false, true);
+  // オーラス以降で親が聴牌やめを選んだら、精算した後に終局する
+  if (e.stop === true && canTenpaiYame(s, e.tenpai) && !next.ended) return { ...next, ended: true, endReason: 'tenpaiYame' };
+  return next;
+}
+
+/** 親の聴牌やめを選べるか（オーラス以降の局で、親が聴牌） */
+export function canTenpaiYame(s: GameState, tenpai: readonly Seat[]): boolean {
+  return !s.ended && s.roundIndex >= lastRoundIndex(s.rules) && tenpai.includes(dealerSeat(s));
 }
 
 function applyEdit(s: GameState, e: ManualEditEvent): GameState {
   const scores = SEATS.map((seat) => (isActive(s, seat) ? e.scores[seat] : 0)) as Scores;
   const deltas = scores.map((x, i) => x - s.scores[i]) as Scores;
+  // 局か本場を変えたら、別の局になったとみなす（立直の印を消し、終局の判定をやり直す）
+  const roundChanged = e.roundIndex !== s.roundIndex || e.honba !== s.honba;
   const next: GameState = {
     ...s,
     scores,
     roundIndex: e.roundIndex,
     honba: e.honba,
     kyotaku: e.kyotaku,
+    riichi: roundChanged ? [false, false, false, false] : s.riichi,
     ended: false,
     endReason: undefined,
     lastDeltas: deltas,
     lastEventId: e.id,
   };
-  // 手動修正の後も終局判定をやり直す
+  // 飛びは修正のたびに判定し直す
   if (s.rules.tobi && activeScores(next).some((x) => x < 0)) return { ...next, ended: true, endReason: 'tobi' };
+  // 点数・供託だけの修正なら、和了止めなどによる終局はそのまま引き継ぐ（飛びによる終局は上で判定し直した）
+  if (!roundChanged && s.ended && s.endReason !== 'tobi') return { ...next, ended: true, endReason: s.endReason };
   if (isPastEnd(next)) return { ...next, ended: true, endReason: 'finished' };
   return next;
 }
@@ -348,7 +361,7 @@ export function describeEvent(before: GameState, e: GameEvent): string {
     case 'draw':
       return e.tenpai.length === 0
         ? '流局（全員ノーテン）'
-        : `流局（テンパイ：${e.tenpai.map(name).join('・')}）`;
+        : `流局（テンパイ：${e.tenpai.map(name).join('・')}${e.stop ? '・聴牌やめ' : ''}）`;
     case 'edit':
       return '手動修正';
   }

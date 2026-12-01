@@ -213,6 +213,77 @@ describe('終局判定', () => {
   });
 });
 
+describe('手動修正と終局・立直', () => {
+  // 南4局（親は3）で親が単独トップのロン → 和了止め
+  const agariYame = () => [start(), edit([20000, 20000, 20000, 40000], 7), ron(0, { seat: 3, value: hf(1, 30) })];
+
+  it('和了止めの後に点数だけを直しても、終局のまま', () => {
+    const ended = run(...agariYame());
+    expect(ended.endReason).toBe('agariYame');
+    const fixed = run(...agariYame(), edit([18400, 20000, 20000, 41600], ended.roundIndex, ended.honba, ended.kyotaku));
+    expect(fixed.ended).toBe(true);
+    expect(fixed.endReason).toBe('agariYame');
+  });
+
+  it('和了止めの後に局を戻す修正をすると、対局が続く', () => {
+    const ended = run(...agariYame());
+    const back = run(...agariYame(), edit([18500, 20000, 20000, 41500], 6, 0, 0));
+    expect(ended.ended).toBe(true);
+    expect(back.ended).toBe(false);
+  });
+
+  it('延長場の最後の局で終局した後に、点数だけを直しても終局のまま', () => {
+    const base = [start(), edit([25000, 25000, 25000, 25000], 11), draw(0, 1, 2, 3)];
+    const ended = run(...base);
+    const fixed = run(...base, edit([25100, 24900, 25000, 25000], ended.roundIndex, ended.honba, ended.kyotaku));
+    expect(fixed.ended).toBe(true);
+  });
+
+  it('本場を1つ増やす修正（途中流局）で、立直の印が消え、もう一度立直できる', () => {
+    const s = run(start(), riichi(0), edit([24000, 25000, 25000, 25000], 0, 1, 1));
+    expect(s.riichi).toEqual([false, false, false, false]);
+    expect(canRiichi(s, 0)).toBe(true);
+    const again = run(start(), riichi(0), edit([24000, 25000, 25000, 25000], 0, 1, 1), riichi(0));
+    expect(again.kyotaku).toBe(2);
+  });
+
+  it('点数だけの修正では、立直の印は残る', () => {
+    const s = run(start(), riichi(0), edit([24000, 25100, 24900, 25000], 0, 0, 1));
+    expect(s.riichi[0]).toBe(true);
+  });
+});
+
+describe('親の聴牌やめ', () => {
+  const stopDraw = (...tenpai: Seat[]) => makeEvent({ type: 'draw', tenpai, stop: true });
+
+  it('オーラスで親が聴牌、聴牌やめなら罰符と本場を精算して終局（延長戦あり）', () => {
+    const s = run(start(), edit([20000, 20000, 20000, 40000], 7), stopDraw(3));
+    expect(s.ended).toBe(true);
+    expect(s.endReason).toBe('tenpaiYame');
+    expect(s.scores).toEqual([19000, 19000, 19000, 43000]);
+    expect(s.honba).toBe(1);
+  });
+
+  it('延長戦なしでも聴牌やめで終局する', () => {
+    const s = run(start({ extension: false }), edit([20000, 20000, 20000, 40000], 7), stopDraw(3, 1));
+    expect(s.ended).toBe(true);
+    expect(s.endReason).toBe('tenpaiYame');
+  });
+
+  it('聴牌やめを選ばなければ、今までどおり連荘する', () => {
+    const s = run(start(), edit([20000, 20000, 20000, 40000], 7), draw(3));
+    expect(s.ended).toBe(false);
+  });
+
+  it('オーラス前や、親がノーテンのときは聴牌やめを無視する', () => {
+    const early = run(start(), edit([20000, 20000, 20000, 40000], 6), stopDraw(2));
+    expect(early.ended).toBe(false);
+    const noten = run(start({ extension: false }), edit([25000, 25000, 25000, 25000], 7), stopDraw(1));
+    // 親（3）がノーテンなので親が流れて、延長戦なしなら普通に終局する
+    expect(noten.endReason).toBe('finished');
+  });
+});
+
 describe('最終結果', () => {
   it('残った供託は同点処理後の1位に加える。同点は起家に近い人が上', () => {
     const s = run(start({ extension: false }, 1), edit([30000, 30000, 20000, 19000], 7, 0, 1), draw());

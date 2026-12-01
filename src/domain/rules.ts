@@ -100,7 +100,7 @@ export const HONBA_OPTIONS: Record<PlayerCount, HonbaOption[]> = {
     { label: '1500点（ツモは各500点）', ron: 1500, tsumoEach: 500 },
   ],
   3: [
-    { label: '1000点（ツモもロンも1000点）', ron: 1000, tsumoEach: 1000 },
+    { label: '1000点（ロンは1000点、ツモは各自1000点）', ron: 1000, tsumoEach: 1000 },
     { label: '200点（ツモは各100点）', ron: 200, tsumoEach: 100 },
   ],
 };

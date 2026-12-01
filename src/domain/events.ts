@@ -51,6 +51,8 @@ export interface DrawEvent extends EventBase {
   type: 'draw';
   /** テンパイした人 */
   tenpai: Seat[];
+  /** オーラス以降で、親が聴牌やめをして終局する */
+  stop?: boolean;
 }
 
 export interface ManualEditEvent extends EventBase {

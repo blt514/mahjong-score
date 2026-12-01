@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { makeEvent, SEATS, type NewEvent, type Seat } from '../domain/events';
-import { applyEvent, type GameState } from '../domain/game';
+import { applyEvent, canTenpaiYame, type GameState } from '../domain/game';
 import { DeltaPreview } from './DeltaPreview';
 import { Dialog } from './Dialog';
 import { SeatPicker } from './SeatPicker';
@@ -21,7 +21,11 @@ export function DrawDialog({
 }) {
   // リーチした人は最初からテンパイにしておく
   const [tenpai, setTenpai] = useState<Seat[]>(SEATS.filter((s) => state.riichi[s]));
-  const event: NewEvent = { type: 'draw', tenpai: [...tenpai].sort() };
+  const [stop, setStop] = useState(false);
+  const sorted = [...tenpai].sort();
+  // 聴牌やめは、オーラス以降で親が聴牌のときだけ選べる
+  const canStop = canTenpaiYame(state, sorted);
+  const event: NewEvent = canStop && stop ? { type: 'draw', tenpai: sorted, stop: true } : { type: 'draw', tenpai: sorted };
   const preview = applyEvent(state, makeEvent(event));
 
   return (
@@ -48,6 +52,12 @@ export function DrawDialog({
         marks={Object.fromEntries(SEATS.filter((s) => state.riichi[s]).map((s) => [s, 'リーチ']))}
         onPick={(s) => setTenpai(tenpai.includes(s) ? tenpai.filter((x) => x !== s) : [...tenpai, s])}
       />
+      {canStop && (
+        <label className="check-row">
+          <input type="checkbox" checked={stop} onChange={(e) => setStop(e.target.checked)} />
+          親の聴牌やめ（ここで終局）
+        </label>
+      )}
       <DeltaPreview state={state} after={preview} perspective={perspective} />
     </Dialog>
   );

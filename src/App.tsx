@@ -207,7 +207,14 @@ export default function App() {
     close();
   };
 
-  const newGame = () => openSetup({ initial: lastSetup, showLastButton: true });
+  /** 設定を変えて続ける。終局していれば、「次の対局へ」と同じく抜け番を回した席を初期値にする */
+  const newGame = () => {
+    if (state?.ended) {
+      const { setup, next } = planNext(state, lastSetup, participants);
+      const band = next.rotated ? `次は${next.leaving}さんが休み、${next.entering}さんが入ります` : undefined;
+      openSetup({ initial: setup, showLastButton: true, band });
+    } else openSetup({ initial: lastSetup, showLastButton: true });
+  };
 
   /** 対局を終了して、今日の結果をまとめる */
   const endSession = (includeCurrent: boolean) => {

@@ -105,6 +105,9 @@ export function WinDialog({
         // 追加しかけた和了者を取り除く
         setEntries(entries.filter((_, i) => i !== step.index));
         setStep({ kind: 'confirm' });
+      } else if (winType === 'ron' && entries.length === 1) {
+        // 和了者が1人のロンなら、放銃者を選び直せるようにする
+        setStep({ kind: 'loser' });
       } else if (entries.every((e) => e.value !== null)) setStep({ kind: 'confirm' });
       else if (winType === 'ron') setStep({ kind: 'loser' });
       else onClose();
