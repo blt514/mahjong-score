@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { GameEvent } from '../domain/events';
 import type { DateDisplay } from '../domain/session';
 import { parseGame, serializeGame, type DialogOrientation, type InputMode, type Prefs } from '../storage/persist';
+import { viewportReport } from '../viewport';
 import { Dialog } from './Dialog';
 
 /** 表示の設定と、対局データの書き出し・読み込み */
@@ -29,6 +30,7 @@ export function SettingsDialog({
   const [importText, setImportText] = useState('');
   const [message, setMessage] = useState('');
   const [confirmNew, setConfirmNew] = useState(false);
+  const [report, setReport] = useState('');
   const exportText = serializeGame(events);
 
   const copy = async () => {
@@ -135,6 +137,10 @@ export function SettingsDialog({
           対局を終了する（今日の結果をまとめる）
         </button>
       </section>
+      <details className="viewport-info" onToggle={(e) => e.currentTarget.open && setReport(viewportReport())}>
+        <summary>画面の寸法</summary>
+        <pre>{report}</pre>
+      </details>
     </Dialog>
   );
 }

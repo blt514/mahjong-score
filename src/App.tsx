@@ -127,6 +127,7 @@ export default function App() {
   );
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs());
   const [modal, setModal] = useState<Modal>({ kind: 'none' });
+  const [bannerLater, setBannerLater] = useState(false);
   const [participants, setParticipants] = useState<string[]>(() => loadParticipants());
   const [lastSetup, setLastSetup] = useState<LastSetup | null>(() => loadLastSetup());
   const [view, setView] = useState<'game' | 'setup' | 'summary' | 'history'>(initial.status === 'ok' ? 'game' : 'setup');
@@ -314,15 +315,21 @@ export default function App() {
     changePrefs({ ...prefs, dateDisplay: DATE_CYCLE[(i + 1) % DATE_CYCLE.length] });
   };
 
-  const updateBanner = needRefresh && (
-    <div className="banner">
-      新しい版があります。
-      <button type="button" className="btn small" onClick={() => void updateServiceWorker(true)}>
-        更新する
-      </button>
-      <span className="hint">（対局は保存されています）</span>
-    </div>
-  );
+  const showBanner = needRefresh && !bannerLater;
+  /** 新しい版の帯。floating のときは画面の上に重ねる（入力画面を開いている間は出さない） */
+  const banner = (floating: boolean) =>
+    showBanner &&
+    !(floating && modal.kind !== 'none') && (
+      <div className={floating ? 'banner floating' : 'banner'} role="status">
+        <span className="banner-text">新しい版があります（対局は保存されています）</span>
+        <button type="button" className="btn small primary" onClick={() => void updateServiceWorker(true)}>
+          更新する
+        </button>
+        <button type="button" className="btn small" onClick={() => setBannerLater(true)}>
+          あとで
+        </button>
+      </div>
+    );
 
   if (landscape) {
     return (
@@ -338,7 +345,7 @@ export default function App() {
   if (view === 'summary' && summary) {
     return (
       <>
-        {updateBanner}
+        {banner(true)}
         <SessionSummary
           key={summary.session.id}
           session={summary.session}
@@ -355,22 +362,25 @@ export default function App() {
 
   if (view === 'history') {
     return (
-      <HistoryScreen
-        history={history}
-        dateDisplay={prefs.dateDisplay}
-        onOpen={(h) => {
-          setSummary({ session: h, justEnded: false });
-          setView('summary');
-        }}
-        onClose={() => setView('setup')}
-      />
+      <>
+        {banner(true)}
+        <HistoryScreen
+          history={history}
+          dateDisplay={prefs.dateDisplay}
+          onOpen={(h) => {
+            setSummary({ session: h, justEnded: false });
+            setView('summary');
+          }}
+          onClose={() => setView('setup')}
+        />
+      </>
     );
   }
 
   if (view === 'setup' || !events || !state) {
     return (
       <>
-        {updateBanner}
+        {banner(true)}
         <SetupScreen
           key={setupCtx.key}
           initial={setupCtx.initial}
@@ -406,7 +416,7 @@ export default function App() {
 
   return (
     <div className="app">
-      {updateBanner}
+      {banner(false)}
       <div className="table">
         {SEATS.map((seat) => (
           <Seat

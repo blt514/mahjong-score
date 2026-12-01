@@ -21,18 +21,44 @@
   --sar: env(safe-area-inset-right, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
+  /* 画面全体の高さ。ホーム画面アプリのときだけ上書きする（viewport.ts でも補う） */
+  --app-h: 100%;
+  /* ステータスバーの下に iPhone がかけるぼかしを避ける追加の余白 */
+  --blur-gap: 0px;
   color-scheme: dark;
   font-family: system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif;
+}
+
+/* ホーム画面アプリでは、height:100% や inset:0 がステータスバーの分だけ短くなるため、画面の高さを直接使う */
+@media (display-mode: standalone) {
+  :root {
+    --app-h: 100vh;
+    --app-h: 100lvh;
+    --blur-gap: 40px;
+  }
 }
 
 * {
   box-sizing: border-box;
 }
 
+/* ステータスバーの後ろに、スクロールした中身が見えないようにする */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--sat);
+  z-index: 100;
+  background: var(--bg);
+  pointer-events: none;
+}
+
 html,
 body,
 #root {
-  height: 100%;
+  height: var(--app-h);
   margin: 0;
 }
 
@@ -142,8 +168,11 @@ h3 {
 /* ---------- 卓 ---------- */
 .app {
   position: fixed;
-  inset: 0;
-  padding: var(--sat) var(--sar) var(--sab) var(--sal);
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--app-h);
+  padding: calc(var(--sat) + var(--blur-gap)) var(--sar) var(--sab) var(--sal);
   display: flex;
   flex-direction: column;
 }
@@ -389,16 +418,48 @@ h3 {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px 8px;
   flex-wrap: wrap;
-  padding: 6px;
+  padding: 6px 8px;
   background: #23402f;
   font-size: 14px;
+}
+.banner-text {
+  flex-basis: 100%;
+  text-align: center;
+}
+.banner .btn {
+  min-height: 44px;
+}
+/* 開始画面・集計の画面・過去の結果では、画面の上に重ねて出す */
+.banner.floating {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 101;
+  padding: calc(var(--sat) + var(--blur-gap) + 8px) calc(var(--sar) + 12px) 10px calc(var(--sal) + 12px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+/* 画面の寸法（設定画面） */
+.viewport-info {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.viewport-info pre {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  font-family: ui-monospace, monospace;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .rotate-notice {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--app-h);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -414,14 +475,17 @@ h3 {
 /* ---------- 入力画面 ---------- */
 .overlay {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--app-h);
   z-index: 10;
   background: var(--overlay);
 }
 /* セーフエリアを除いた枠。回転する入力画面はこの中に置く */
 .overlay-safe {
   position: absolute;
-  top: var(--sat);
+  top: calc(var(--sat) + var(--blur-gap));
   right: var(--sar);
   bottom: var(--sab);
   left: var(--sal);
@@ -891,7 +955,7 @@ h3 {
 .setup {
   height: 100%;
   overflow: auto;
-  padding: calc(var(--sat) + 16px) calc(var(--sar) + 16px) calc(var(--sab) + 24px) calc(var(--sal) + 16px);
+  padding: calc(var(--sat) + var(--blur-gap) + 16px) calc(var(--sar) + 16px) calc(var(--sab) + 24px) calc(var(--sal) + 16px);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -1056,7 +1120,7 @@ h3 {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: max(15vh, calc(var(--sat) + 16px)) 16px 0;
+  padding: max(15vh, calc(var(--sat) + var(--blur-gap) + 16px)) 16px 0;
 }
 .small-dialog {
   width: 100%;
@@ -1245,13 +1309,16 @@ h3 {
 .summary-screen,
 .history-screen {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--app-h);
   z-index: 5;
   background: var(--bg);
 }
 .summary-safe {
   position: absolute;
-  top: var(--sat);
+  top: calc(var(--sat) + var(--blur-gap));
   right: var(--sar);
   bottom: var(--sab);
   left: var(--sal);
@@ -1530,7 +1597,7 @@ h3 {
 /* ---------- 過去の結果 ---------- */
 .history-screen {
   overflow: auto;
-  padding: calc(var(--sat) + 16px) calc(var(--sar) + 16px) calc(var(--sab) + 24px) calc(var(--sal) + 16px);
+  padding: calc(var(--sat) + var(--blur-gap) + 16px) calc(var(--sar) + 16px) calc(var(--sab) + 24px) calc(var(--sal) + 16px);
   display: flex;
   flex-direction: column;
   gap: 12px;
