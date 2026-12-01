@@ -40,6 +40,7 @@ import {
   renameParticipant,
   requestPersistentStorage,
   saveGame,
+  stashReplacedGame,
   saveHistory,
   saveLastSetup,
   saveParticipants,
@@ -494,6 +495,8 @@ export default function App() {
           events={events}
           onChangePrefs={changePrefs}
           onImport={(ev) => {
+            // 置き換える前に、今の対局の控えを残す
+            stashReplacedGame(events);
             setEvents(ev);
             close();
           }}

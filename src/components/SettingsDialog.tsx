@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { GameEvent } from '../domain/events';
+import { replay, roundLabel, seatName, type GameState } from '../domain/game';
 import type { DateDisplay } from '../domain/session';
+import { MAX_IMPORT_CHARS } from '../storage/validate';
 import { parseGame, serializeGame, type DialogOrientation, type InputMode, type Prefs } from '../storage/persist';
 import { viewportReport } from '../viewport';
 import { Dialog } from './Dialog';
@@ -42,13 +44,29 @@ export function SettingsDialog({
     }
   };
 
+  /** 読み込んだ対局（置き換えの確認中） */
+  const [pending, setPending] = useState<GameEvent[] | null>(null);
+
   const doImport = () => {
-    const g = parseGame(importText.trim());
+    const text = importText.trim();
+    if (text.length > MAX_IMPORT_CHARS) {
+      setMessage('データが大きすぎます。書き出したデータをそのまま貼り付けてください');
+      return;
+    }
+    const g = parseGame(text);
     if (!g) {
       setMessage('読み込めませんでした。書き出したデータをそのまま貼り付けてください');
       return;
     }
-    onImport(g.events);
+    setMessage('');
+    setPending(g.events);
+  };
+
+  /** 確認の文言に使う「東2局・あきら／みずき…」 */
+  const describe = (s: GameState | null) => {
+    if (!s) return '';
+    const names = s.seats.map((seat) => seatName(s, seat)).join('／');
+    return `${s.ended ? '終局' : roundLabel(s.roundIndex, s.seats.length)}・${names}`;
   };
 
   const radio = <T extends string>(name: string, value: T, current: T, label: string, onChange: (v: T) => void) => (
@@ -132,9 +150,25 @@ export function SettingsDialog({
           rows={3}
           onChange={(e) => setImportText(e.target.value)}
         />
-        <button type="button" className="btn" disabled={!importText.trim()} onClick={doImport}>
-          読み込んで再開
-        </button>
+        {pending ? (
+          <div className="import-confirm">
+            <p className="warning">
+              今の対局（{describe(replay(events))}）を、読み込んだ対局（{describe(replay(pending))}）に置き換えます。今の対局は端末の別の場所に控えを残します。
+            </p>
+            <div className="row">
+              <button type="button" className="btn" onClick={() => setPending(null)}>
+                やめる
+              </button>
+              <button type="button" className="btn primary" onClick={() => onImport(pending)}>
+                置き換える
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" className="btn" disabled={!importText.trim()} onClick={doImport}>
+            読み込んで再開
+          </button>
+        )}
         {message && <p className="hint">{message}</p>}
       </section>
       <details className="viewport-info" onToggle={(e) => e.currentTarget.open && setReport(viewportReport())}>

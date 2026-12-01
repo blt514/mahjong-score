@@ -1,6 +1,7 @@
 import type { GameEvent, Seat } from '../domain/events';
 import { replay } from '../domain/game';
 import { normalizeRules, validateRules, type Rules } from '../domain/rules';
+import { isValidEventList, isValidSession, MAX_IMPORT_CHARS, MAX_NAME } from './validate';
 import { removeFrom, renameIn, sameName, type RestRule } from '../domain/rotation';
 import { SESSION_SCHEMA_VERSION, type DateDisplay, type Session } from '../domain/session';
 
@@ -72,10 +73,8 @@ export function migrate(data: unknown): SavedGame | null {
 
 /** データとして正しいか（最初が開始イベントで、計算し直せるか） */
 export function isValidGame(g: SavedGame): boolean {
-  if (g.events.length === 0) return false;
-  const first = g.events[0];
-  if (first.type !== 'start') return false;
-  if (validateRules(normalizeRules(first.rules)).length > 0) return false;
+  // 型と値の範囲を、すべてのイベントについて調べる
+  if (!isValidEventList(g.events)) return false;
   try {
     return replay(g.events) !== null;
   } catch {
@@ -85,6 +84,7 @@ export function isValidGame(g: SavedGame): boolean {
 
 /** 文字列から対局データを読む。読めなければ null */
 export function parseGame(text: string): SavedGame | null {
+  if (text.length > MAX_IMPORT_CHARS) return null;
   try {
     const g = migrate(JSON.parse(text));
     return g && isValidGame(g) ? g : null;
@@ -96,6 +96,17 @@ export function parseGame(text: string): SavedGame | null {
 export function serializeGame(events: GameEvent[]): string {
   const data: SavedGame = { schemaVersion: SCHEMA_VERSION, events };
   return JSON.stringify(data);
+}
+
+/** 読み込みで置き換える前に、今の対局を別のキーに写しておく。失敗したら false */
+export function stashReplacedGame(events: GameEvent[], store: KeyValueStore | null = defaultStore(), now = Date.now()): boolean {
+  if (!store) return false;
+  try {
+    store.setItem(`mjsk.game.replaced.${now}`, serializeGame(events));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export type LoadResult =
@@ -187,7 +198,7 @@ export function loadLastSetup(store: KeyValueStore | null = defaultStore()): Las
   if (dealerSeat === emptySeat) dealerSeat = ((dealerSeat + 1) % 4) as Seat;
   const restRule: RestRule = s.restRule === 'last' || s.restRule === 'manual' ? s.restRule : 'kitacha';
   const waiting = Array.isArray(s.waiting) ? s.waiting.filter((n): n is string => typeof n === 'string' && n.trim() !== '') : [];
-  return { names: s.names.map((n) => String(n ?? '')) as LastSetup['names'], rules, dealerSeat, emptySeat, restRule, waiting };
+  return { names: s.names.map((n) => String(n ?? '').slice(0, MAX_NAME)) as LastSetup['names'], rules, dealerSeat, emptySeat, restRule, waiting };
 }
 
 export function saveLastSetup(s: LastSetup, store: KeyValueStore | null = defaultStore()): void {
@@ -209,7 +220,7 @@ export async function requestPersistentStorage(): Promise<boolean> {
  */
 export function loadParticipants(store: KeyValueStore | null = defaultStore()): string[] {
   const saved = readJson<unknown>(PLAYERS_KEY, store);
-  if (Array.isArray(saved)) return dedupe(saved.filter((n): n is string => typeof n === 'string'));
+  if (Array.isArray(saved)) return dedupe(saved.filter((n): n is string => typeof n === 'string').map((n) => n.slice(0, MAX_NAME)));
   const last = loadLastSetup(store);
   return dedupe([...(last?.names ?? []), ...(last?.waiting ?? [])]);
 }
@@ -248,18 +259,7 @@ export function deleteParticipant(name: string, store: KeyValueStore | null = de
 
 /** 集計として読めるか（1件分） */
 export function isSession(x: unknown): x is Session {
-  if (!x || typeof x !== 'object') return false;
-  const s = x as Partial<Session>;
-  if (s.schemaVersion !== SESSION_SCHEMA_VERSION || typeof s.id !== 'string' || typeof s.startedAt !== 'number') return false;
-  if (!Array.isArray(s.games)) return false;
-  return s.games.every(
-    (g) =>
-      g &&
-      typeof g.id === 'string' &&
-      typeof g.endedAt === 'number' &&
-      Array.isArray(g.results) &&
-      g.results.every((r) => r && typeof r.key === 'string' && typeof r.points === 'number' && typeof r.rank === 'number'),
-  );
+  return isValidSession(x, SESSION_SCHEMA_VERSION);
 }
 
 function backup(store: KeyValueStore, prefix: string, raw: string, now: number): void {

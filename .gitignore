@@ -3,3 +3,6 @@ dist
 dev-dist
 *.log
 *.tsbuildinfo
+# 秘密情報やローカルの設定をうっかり公開しないため
+.env*
+.claude/settings.local.json

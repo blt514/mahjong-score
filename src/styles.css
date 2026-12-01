@@ -1707,3 +1707,21 @@ h3 {
 .sheet-scroll.no-max-height {
   max-height: none;
 }
+
+/* 表示できなかったときの画面 */
+.error-screen {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: calc(var(--sat) + var(--blur-gap) + 24px) calc(var(--sar) + 20px) calc(var(--sab) + 24px) calc(var(--sal) + 20px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.error-screen h1 {
+  font-size: 22px;
+}
+.error-screen p {
+  margin: 0;
+  line-height: 1.6;
+  color: var(--text-dim);
+}

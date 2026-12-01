@@ -30,9 +30,15 @@ const font = (px: number, weight = 400) => `${weight} ${px}px ${FONT}`;
 /** 幅に収まるよう、はみ出す文字を「…」にする */
 function fit(ctx: CanvasRenderingContext2D, text: string, max: number): string {
   if (ctx.measureText(text).width <= max) return text;
-  let t = text;
-  while (t.length > 1 && ctx.measureText(`${t}…`).width > max) t = t.slice(0, -1);
-  return `${t}…`;
+  // 長い文字列でも固まらないよう、収まる長さを二分探索で探す
+  let lo = 1;
+  let hi = Math.min(text.length, 200);
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (ctx.measureText(`${text.slice(0, mid)}…`).width <= max) lo = mid;
+    else hi = mid - 1;
+  }
+  return `${text.slice(0, lo)}…`;
 }
 
 /** 集計を白地の PNG 画像にする（横幅1080px、全員分を1枚に入れる） */

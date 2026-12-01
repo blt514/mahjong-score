@@ -1,14 +1,39 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 // GitHub Pages などのサブパスで公開する場合は、環境変数 BASE_PATH に "/リポジトリ名/" を入れてビルドする
 const base = process.env.BASE_PATH ?? '/';
 
+/**
+ * 読み込める先を自分のサイトだけに制限する（CSP）。
+ * 開発サーバーはすぐ反映する仕組みのためにインラインのスクリプトを使うので、ビルドするときだけ入れる。
+ */
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data:",
+  "connect-src 'self'",
+  "manifest-src 'self'",
+  "worker-src 'self'",
+  "base-uri 'self'",
+  "form-action 'none'",
+].join('; ');
+
+const cspPlugin: Plugin = {
+  name: 'add-csp',
+  apply: 'build',
+  transformIndexHtml: (html) =>
+    html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="${CSP}" />`),
+};
+
 export default defineConfig({
   base,
   plugins: [
     react(),
+    cspPlugin,
     VitePWA({
       // 対局中に勝手に再読み込みされないよう、更新は知らせるだけにする
       registerType: 'prompt',
