@@ -1604,3 +1604,8 @@ h3 {
   font-size: 10px;
   line-height: 1;
 }
+
+/* 成績表は行が少ないので、高さを制限せず全員分を見せる */
+.sheet-scroll.no-max-height {
+  max-height: none;
+}

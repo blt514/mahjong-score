@@ -196,7 +196,7 @@ export function SessionSummary({
               <p className="legend">
                 局数＝その人が座っていた局の、和了と流局の数（途中流局は含みません）／★＝和了率がいちばん高い人・放銃率がいちばん低い人
               </p>
-              <div className="sheet-scroll">
+              <div className="sheet-scroll no-max-height">
                 <table className="sheet stats">
                   <thead>
                     <tr>
