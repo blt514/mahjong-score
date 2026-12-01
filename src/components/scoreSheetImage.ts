@@ -22,7 +22,6 @@ const C = {
 };
 
 const FONT = "'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', system-ui, sans-serif";
-const RANK_MARK = ['①', '②', '③', '④'];
 const WIDTH = 1080;
 const PAD = 48;
 
@@ -129,7 +128,7 @@ export async function renderScoreSheet(session: Session, dateDisplay: DateDispla
   ctx.font = font(20);
   ctx.fillStyle = C.dim;
   ctx.textAlign = 'right';
-  ctx.fillText('①〜④＝着順　空欄＝休み　途中＝途中終了', WIDTH - PAD, y + 20);
+  ctx.fillText('太字＝1着　空欄＝休み　途中＝途中終了', WIDTH - PAD, y + 20);
   y += 44;
   const tableTop = y;
   const colX = (i: number) => PAD + firstCol + colW * i;
@@ -161,12 +160,9 @@ export async function renderScoreSheet(session: Session, dateDisplay: DateDispla
       const r = g.results.find((x) => x.key === p.key);
       if (!r) return;
       ctx.textAlign = 'right';
-      ctx.font = font(cellFont, r.rank === 1 ? 800 : 600);
+      ctx.font = font(cellFont, r.rank === 1 ? 800 : 500);
       ctx.fillStyle = r.points > 0 ? C.plus : r.points < 0 ? C.minus : C.text;
-      ctx.fillText(formatPoints(r.points), colX(i) + colW - 12, y + rowH / 2 + 4);
-      ctx.font = font(Math.max(14, cellFont * 0.5));
-      ctx.fillStyle = r.rank === 1 ? C.accent : C.dim;
-      ctx.fillText(RANK_MARK[r.rank - 1] ?? '', colX(i) + colW - 6, y + 14);
+      ctx.fillText(formatPoints(r.points), colX(i) + colW - 12, y + rowH / 2);
     });
     y += rowH;
   });

@@ -1322,7 +1322,6 @@ h3 {
   right: var(--sar);
   bottom: var(--sab);
   left: var(--sal);
-  container-type: size;
 }
 .summary-page {
   width: 100%;
@@ -1482,28 +1481,15 @@ h3 {
   background: #1d3a2e;
 }
 .game-row td {
-  position: relative;
   text-align: right;
 }
 .cell-points {
   display: block;
   font-size: 16px;
-  font-weight: 700;
-  padding-top: 6px;
+  font-weight: 500;
 }
 .cell-points.first {
   font-weight: 900;
-}
-.rank-mark {
-  position: absolute;
-  top: 1px;
-  right: 3px;
-  font-size: 11px;
-  color: var(--text-dim);
-  line-height: 1;
-}
-.rank-mark.first {
-  color: var(--accent);
 }
 .partial-mark {
   display: block;
