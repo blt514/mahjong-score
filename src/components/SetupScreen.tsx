@@ -170,7 +170,7 @@ export function SetupScreen({
         </button>
       )}
       <div className="setup-header">
-        <h1>麻雀 点数管理</h1>
+        <h1>点数計算器モンパくん</h1>
         {onOpenHistory && (
           <button type="button" className="btn small" onClick={onOpenHistory}>
             過去の結果
