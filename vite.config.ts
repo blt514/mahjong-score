@@ -14,7 +14,7 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: '点数計算器モンパくん',
+        name: '点数計算モンパくん',
         short_name: 'モンパくん',
         description: '卓の真ん中に置いて使う、麻雀の点棒管理アプリ',
         lang: 'ja',
