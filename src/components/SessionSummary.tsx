@@ -41,7 +41,6 @@ export function SessionSummary({
   const sum = summarize(session);
   const cols = sum.columns;
   const period = formatPeriod(session, dateDisplay);
-  const fourPlayers = session.games.some((g) => g.players === 4);
 
   const copy = async () => {
     const text = sessionText(session, dateDisplay);
@@ -93,16 +92,7 @@ export function SessionSummary({
               {sum.ranking.map((p) => (
                 <li key={p.key} className={p.place === 1 ? 'top' : ''}>
                   <span className="ranking-place">{placeLabel(p)}</span>
-                  <span className="ranking-name">
-                    {p.name}
-                    <small>
-                      {p.played}/{session.games.length}回出場・
-                      {p.rankCounts
-                        .slice(0, fourPlayers ? 4 : 3)
-                        .map((c, i) => `${i + 1}着${c}`)
-                        .join(' ')}
-                    </small>
-                  </span>
+                  <span className="ranking-name">{p.name}</span>
                   <span className={`ranking-total ${signClass(p.total)}`}>{formatPoints(p.total)}</span>
                 </li>
               ))}

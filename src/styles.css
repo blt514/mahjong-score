@@ -1421,11 +1421,6 @@ h3 {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.ranking-name small {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--text-dim);
-}
 .ranking-total {
   font-size: 24px;
   font-weight: 800;

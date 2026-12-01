@@ -51,7 +51,7 @@ export async function renderScoreSheet(session: Session, dateDisplay: DateDispla
   const rowH = Math.round(cellFont * 2.1);
 
   const period = formatPeriod(session, dateDisplay);
-  const rankRowH = 76;
+  const rankRowH = 64;
   const statRowH = 64;
 
   // 高さを先に計算する
@@ -104,14 +104,7 @@ export async function renderScoreSheet(session: Session, dateDisplay: DateDispla
     ctx.fillText(placeLabel(p), PAD + 20, y + rankRowH / 2);
     ctx.fillStyle = C.text;
     ctx.font = font(34, 600);
-    ctx.fillText(fit(ctx, p.name, inner * 0.45), PAD + 190, y + rankRowH / 2 - 8);
-    ctx.font = font(20);
-    ctx.fillStyle = C.dim;
-    ctx.fillText(
-      `${p.played}/${games.length}回出場・${p.rankCounts.map((c, i) => `${i + 1}着${c}`).slice(0, session.games.some((g) => g.players === 4) ? 4 : 3).join(' ')}`,
-      PAD + 190,
-      y + rankRowH / 2 + 22,
-    );
+    ctx.fillText(fit(ctx, p.name, inner * 0.45), PAD + 190, y + rankRowH / 2);
     ctx.textAlign = 'right';
     ctx.font = font(44, 700);
     ctx.fillStyle = p.total > 0 ? C.plus : p.total < 0 ? C.minus : C.text;
