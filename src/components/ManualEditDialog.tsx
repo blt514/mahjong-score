@@ -96,20 +96,8 @@ export function ManualEditDialog({
             ))}
           </select>
         </label>
-        <label className="edit-row">
-          <span>本場</span>
-          <input type="number" inputMode="numeric" min={0} value={honba} onChange={(e) => setHonba(Math.max(0, num(e.target.value)))} />
-        </label>
-        <label className="edit-row">
-          <span>供託（本）</span>
-          <input
-            type="number"
-            inputMode="numeric"
-            min={0}
-            value={kyotaku}
-            onChange={(e) => setKyotaku(Math.max(0, num(e.target.value)))}
-          />
-        </label>
+        <CountRow label="本場" unit="本場" value={honba} onChange={setHonba} />
+        <CountRow label="供託" unit="本" value={kyotaku} onChange={setKyotaku} />
       </div>
       <p className={total === expectedTotal ? 'hint' : 'warning'}>
         合計（供託込み）：{total}点
@@ -117,5 +105,42 @@ export function ManualEditDialog({
       </p>
       <p className="hint">途中流局は「本場」を1つ増やしてください。修正後にもう一度、終局かどうかを判定します。</p>
     </Dialog>
+  );
+}
+
+/** 本場・供託の増減（キーボードを出さずにボタンで変える） */
+function CountRow({
+  label,
+  unit,
+  value,
+  onChange,
+}: {
+  label: string;
+  unit: string;
+  value: number;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <div className="edit-row">
+      <span>{label}</span>
+      <span className="stepper count">
+        <button
+          type="button"
+          className="btn small"
+          disabled={value <= 0}
+          aria-label={`${label}を1つ減らす`}
+          onClick={() => onChange(Math.max(0, value - 1))}
+        >
+          −1
+        </button>
+        <span className="count-value" aria-live="polite">
+          {value}
+          <small>{unit}</small>
+        </span>
+        <button type="button" className="btn small" aria-label={`${label}を1つ増やす`} onClick={() => onChange(value + 1)}>
+          +1
+        </button>
+      </span>
+    </div>
   );
 }

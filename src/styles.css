@@ -823,6 +823,26 @@ h3 {
   min-width: 0;
   text-align: right;
 }
+.stepper.count {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.stepper.count .btn.small {
+  min-width: 64px;
+  min-height: 48px;
+  font-size: 16px;
+}
+.count-value {
+  text-align: center;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.count-value small {
+  margin-left: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-dim);
+}
 
 .undo-target {
   font-size: 20px;
