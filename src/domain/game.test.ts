@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeEvent, type GameEvent, type Seat, type WinEntry } from './events';
 import { DEFAULT_RULES, type Rules } from './rules';
-import { canRiichi, dealerSeat, finalResult, replay, roundGoshaRokunyu, roundLabel, seatWind, type GameState } from './game';
+import { canRiichi, dealerSeat, finalResult, pointDiffs, replay, roundGoshaRokunyu, roundLabel, seatWind, type GameState } from './game';
 import { DEFAULT_SANMA_RULES } from './rules';
 import type { HandValue } from './score';
 
@@ -419,5 +419,28 @@ describe('三麻', () => {
     expect(r.points[2]).toBe(-20 - 15);
     expect(r.points[0]).toBe(25 + 15);
     expect(r.points[3]).toBe(0);
+  });
+});
+
+describe('他家との点数差', () => {
+  // 下 33500、右 14800、上 27300、左 24400（ユーザーのイメージと同じ）
+  const s = run(start(), edit([33500, 14800, 27300, 24400], 1));
+
+  it('下の席：上家（左）・対面（上）・下家（右）との差（自分 − 相手）', () => {
+    expect(pointDiffs(s, 0)).toEqual({ kami: 9100, toimen: 6200, shimo: 18700 });
+  });
+
+  it('ほかの席も、その人から見た上家・対面・下家との差になる', () => {
+    expect(pointDiffs(s, 1)).toEqual({ kami: -18700, toimen: -9600, shimo: -12500 });
+    expect(pointDiffs(s, 2)).toEqual({ kami: 12500, toimen: -6200, shimo: 2900 });
+    expect(pointDiffs(s, 3)).toEqual({ kami: -2900, toimen: 9600, shimo: -9100 });
+  });
+
+  it('三麻では、空席の向きは null', () => {
+    const sanma = run(
+      makeEvent({ type: 'start', rules: DEFAULT_SANMA_RULES, names: ['', '', '', ''], dealerSeat: 0, emptySeat: 2 }),
+    );
+    expect(pointDiffs(sanma, 0)).toEqual({ kami: 0, toimen: null, shimo: 0 });
+    expect(pointDiffs(sanma, 1)).toEqual({ kami: 0, toimen: 0, shimo: null });
   });
 });

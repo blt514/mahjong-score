@@ -68,6 +68,22 @@ export function isActive(s: Pick<GameState, 'seats'>, seat: Seat): boolean {
   return s.seats.includes(seat);
 }
 
+/** 他家との点数差（自分 − 相手）。相手が空席なら null */
+export interface PointDiffs {
+  kami: number | null;
+  toimen: number | null;
+  shimo: number | null;
+}
+
+/** 上家・対面・下家との点数差。席は反時計回り（0 下、1 右、2 上、3 左）なので、下家は seat+1 */
+export function pointDiffs(s: Pick<GameState, 'seats' | 'scores'>, seat: Seat): PointDiffs {
+  const diff = (k: number): number | null => {
+    const other = ((seat + k) % 4) as Seat;
+    return isActive(s, other) ? s.scores[seat] - s.scores[other] : null;
+  };
+  return { kami: diff(3), toimen: diff(2), shimo: diff(1) };
+}
+
 export function initialState(e: GameStartedEvent): GameState {
   const rules = normalizeRules(e.rules);
   const empty = rules.players === 3 ? e.emptySeat : undefined;

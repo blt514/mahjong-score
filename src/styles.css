@@ -215,6 +215,10 @@ h3 {
   top: 50%;
   left: 50%;
 }
+/* 席の中身は、その席の大きさ（読む向きの高さ）に合わせて文字の大きさを決める */
+.seat-rot {
+  container-type: size;
+}
 
 .seat {
   all: unset;
@@ -222,11 +226,11 @@ h3 {
   position: relative;
   width: 100%;
   height: 100%;
-  display: flex;
-  flex-direction: column;
+  /* 左＝上家との差、真ん中＝対面との差・名前・点数、右＝下家との差 */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: 1fr auto auto auto auto 1fr;
   align-items: center;
-  justify-content: center;
-  gap: 1vmin;
   background: var(--felt);
   border: 2px solid var(--line);
   border-radius: var(--radius);
@@ -238,23 +242,86 @@ h3 {
   border-color: var(--accent);
 }
 
+/* 真ん中の列は、上から 対面との差・風と名前・点数・リーチ棒（または素点）。左右の差は点数の行にそろえる */
+.seat-main {
+  display: contents;
+}
+.seat-main > * {
+  grid-column: 2;
+  justify-self: center;
+}
+.seat-toimen {
+  grid-row: 2;
+  margin-bottom: 1vmin;
+}
+.seat-head {
+  grid-row: 3;
+  margin-bottom: 1vmin;
+}
+.seat-main > .score {
+  grid-row: 4;
+}
+.seat-main > .riichi-stick,
+.seat-main > .raw-score {
+  grid-row: 5;
+  margin-top: 1vmin;
+}
+.seat-side {
+  grid-row: 4;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.seat-side.kami {
+  grid-column: 1;
+  justify-content: flex-end;
+  padding-right: 2vmin;
+}
+.seat-side.shimo {
+  grid-column: 3;
+  justify-content: flex-start;
+  padding-left: 2vmin;
+}
+.seat-toimen {
+  display: flex;
+  justify-content: center;
+}
+.diff {
+  font-size: clamp(13px, min(5vmin, 17cqh), 22px);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.diff.plus {
+  color: var(--plus);
+}
+.diff.minus {
+  color: var(--minus);
+}
+.diff.zero {
+  color: var(--text-dim);
+}
+.diff.empty {
+  visibility: hidden;
+}
 .seat-head {
   display: flex;
   align-items: center;
   gap: 1.5vmin;
-  font-size: 5vmin;
+  font-size: min(5vmin, 18cqh);
   font-weight: 700;
   line-height: 1;
 }
 .wind {
-  font-size: 6vmin;
+  font-size: min(6vmin, 21cqh);
 }
 .dealer-badge {
   background: var(--accent);
   color: #1a1a1a;
   border-radius: 6px;
   padding: 0.4vmin 1.2vmin;
-  font-size: 4vmin;
+  font-size: min(4vmin, 14cqh);
 }
 .seat-name {
   max-width: 30vmin;
@@ -268,11 +335,11 @@ h3 {
   color: var(--bg);
   border-radius: 6px;
   padding: 0.4vmin 1.2vmin;
-  font-size: 4vmin;
+  font-size: min(4vmin, 14cqh);
 }
 
 .score {
-  font-size: 11vmin;
+  font-size: min(11vmin, 40cqh);
   font-weight: 800;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -290,7 +357,7 @@ h3 {
 .stick {
   position: relative;
   width: 22vmin;
-  height: 2vmin;
+  height: min(2vmin, 7cqh);
   background: #fafafa;
   border-radius: 1vmin;
 }
@@ -306,11 +373,8 @@ h3 {
 }
 
 .delta {
-  position: absolute;
-  right: 3%;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 6vmin;
+  font-size: min(6vmin, 20cqh);
+  white-space: nowrap;
   font-weight: 800;
   padding: 0.6vmin 1.6vmin;
   border-radius: 8px;
@@ -914,6 +978,9 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 .seat.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   cursor: default;
   background: transparent;
   border-style: dashed;
@@ -1070,6 +1137,21 @@ h3 {
 .rule-grid input[type='number'] {
   width: 8em;
   text-align: right;
+}
+
+/* 高さが足りない席（縦の画面の左右の席、横向きの画面の上下の席） */
+@container (max-height: 120px) {
+  .seat-toimen,
+  .seat-head {
+    margin-bottom: 0.5vmin;
+  }
+  .seat-main > .riichi-stick,
+  .seat-main > .raw-score {
+    margin-top: 0.5vmin;
+  }
+  .riichi-label {
+    display: none;
+  }
 }
 
 /* 横向きに回した入力画面など、高さが足りないとき */

@@ -30,9 +30,11 @@ export interface Prefs {
   dialogOrientation: DialogOrientation;
   /** 集計の日付・時刻の表示 */
   dateDisplay: DateDisplay;
+  /** 対局中に、他家との点数差を出すか */
+  showDiffs: boolean;
 }
 
-export const DEFAULT_PREFS: Prefs = { inputMode: 'both', dialogOrientation: 'player', dateDisplay: 'datetime' };
+export const DEFAULT_PREFS: Prefs = { inputMode: 'both', dialogOrientation: 'player', dateDisplay: 'datetime', showDiffs: true };
 
 /** 前回の開始設定 */
 export interface LastSetup {
@@ -179,6 +181,7 @@ export function loadPrefs(store: KeyValueStore | null = defaultStore()): Prefs {
     inputMode: p.inputMode === 'hanfu' || p.inputMode === 'points' || p.inputMode === 'both' ? p.inputMode : DEFAULT_PREFS.inputMode,
     dialogOrientation: p.dialogOrientation === 'fixed' ? 'fixed' : DEFAULT_PREFS.dialogOrientation,
     dateDisplay: p.dateDisplay === 'date' || p.dateDisplay === 'none' ? p.dateDisplay : DEFAULT_PREFS.dateDisplay,
+    showDiffs: p.showDiffs !== false,
   };
 }
 

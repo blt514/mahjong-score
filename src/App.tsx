@@ -432,6 +432,7 @@ export default function App() {
             state={state}
             seat={seat}
             showDelta={showDeltas}
+            showDiffs={prefs.showDiffs}
             showRiichiCancel={riichiCancelSeat === seat}
             onTap={() => (state.ended ? setModal({ kind: 'result', deg: centerDeg(seatRotation(seat)) }) : setModal({ kind: 'seatMenu', seat }))}
             onRiichiCancel={undo}

@@ -1,5 +1,5 @@
 import type { Seat as SeatNo } from '../domain/events';
-import { dealerSeat, finalResult, formatPoints, isActive, seatName, seatWind, type GameState } from '../domain/game';
+import { dealerSeat, finalResult, formatPoints, isActive, pointDiffs, seatName, seatWind, type GameState } from '../domain/game';
 import { formatDelta } from './DeltaPreview';
 import { Rotated, seatRotation } from './Rotated';
 
@@ -10,6 +10,7 @@ export function Seat({
   state,
   seat,
   showDelta,
+  showDiffs,
   showRiichiCancel,
   onTap,
   onRiichiCancel,
@@ -17,6 +18,8 @@ export function Seat({
   state: GameState;
   seat: SeatNo;
   showDelta: boolean;
+  /** 他家との点数差を出すか（設定） */
+  showDiffs: boolean;
   showRiichiCancel: boolean;
   onTap: () => void;
   onRiichiCancel: () => void;
@@ -38,47 +41,78 @@ export function Seat({
   const result = state.ended ? finalResult(state) : null;
   const rank = result ? result.order.indexOf(seat) + 1 : null;
   const score = result ? result.scores[seat] : state.scores[seat];
+  const diffs = showDiffs && !result ? pointDiffs(state, seat) : null;
+  const flash = showDelta && delta !== 0;
+  const diffLabel = diffs
+    ? ([
+        ['上家', diffs.kami],
+        ['対面', diffs.toimen],
+        ['下家', diffs.shimo],
+      ] as const)
+        .filter(([, d]) => d !== null)
+        .map(([who, d]) => ` ${who}と${formatDelta(d as number)}点`)
+        .join('')
+    : '';
 
   return (
     <div className={`seat-area ${POS[seat]}`}>
-      <Rotated deg={seatRotation(seat)}>
+      <Rotated deg={seatRotation(seat)} className="seat-rot">
         <button
           type="button"
           className={`seat ${isDealer ? 'dealer' : ''} ${state.riichi[seat] ? 'in-riichi' : ''}`}
           onClick={onTap}
           aria-label={`${seatWind(state, seat)}家${isDealer ? '（親）' : ''} ${seatName(state, seat)} ${score}点${
             result ? ` ${rank}位 ${formatPoints(result.points[seat])}` : ''
-          }${state.riichi[seat] ? ' リーチ中' : ''}`}
+          }${state.riichi[seat] ? ' リーチ中' : ''}${diffLabel}`}
         >
-          <span className="seat-head">
-            <span className="wind">{seatWind(state, seat)}</span>
-            {isDealer && <span className="dealer-badge">親</span>}
-            <span className="seat-name">{state.names[seat].trim()}</span>
-            {rank !== null && <span className="rank-badge">{rank}位</span>}
+          <span className="seat-side kami" aria-hidden="true">
+            {/* リーチ取消のボタンが出ている間は、ボタンの下に隠れるので出さない */}
+            {diffs && !showRiichiCancel && <Diff value={diffs.kami} />}
           </span>
-          {result ? (
-            <>
-              <span className={`score final-points ${result.points[seat] > 0 ? 'plus' : result.points[seat] < 0 ? 'minus' : ''}`}>
-                {formatPoints(result.points[seat])}
+          <span className="seat-main">
+            {diffs && (
+              <span className="seat-toimen" aria-hidden="true">
+                <Diff value={diffs.toimen} />
               </span>
-              <span className="raw-score">{score}点</span>
-            </>
-          ) : (
-            <span className="score">{score}</span>
-          )}
-          {state.riichi[seat] && (
-            <span className="riichi-stick" aria-hidden="true">
-              <span className="stick">
-                <span className="dot" />
+            )}
+            <span className="seat-head">
+              <span className="wind">{seatWind(state, seat)}</span>
+              {isDealer && <span className="dealer-badge">親</span>}
+              <span className="seat-name">{state.names[seat].trim()}</span>
+              {rank !== null && <span className="rank-badge">{rank}位</span>}
+            </span>
+            {result ? (
+              <>
+                <span className={`score final-points ${result.points[seat] > 0 ? 'plus' : result.points[seat] < 0 ? 'minus' : ''}`}>
+                  {formatPoints(result.points[seat])}
+                </span>
+                <span className="raw-score">{score}点</span>
+              </>
+            ) : (
+              <span className="score">{score}</span>
+            )}
+            {state.riichi[seat] && (
+              <span className="riichi-stick" aria-hidden="true">
+                <span className="stick">
+                  <span className="dot" />
+                </span>
+                <span className="riichi-label">リーチ</span>
               </span>
-              <span className="riichi-label">リーチ</span>
-            </span>
-          )}
-          {showDelta && delta !== 0 && (
-            <span className={`delta ${delta > 0 ? 'plus' : 'minus'}`} role="status">
-              {formatDelta(delta)}
-            </span>
-          )}
+            )}
+          </span>
+          <span className="seat-side shimo">
+            {flash ? (
+              <span className={`delta ${delta > 0 ? 'plus' : 'minus'}`} role="status">
+                {formatDelta(delta)}
+              </span>
+            ) : (
+              diffs && (
+                <span aria-hidden="true">
+                  <Diff value={diffs.shimo} />
+                </span>
+              )
+            )}
+          </span>
         </button>
         {showRiichiCancel && (
           <button type="button" className="btn riichi-cancel" onClick={onRiichiCancel}>
@@ -88,4 +122,10 @@ export function Seat({
       </Rotated>
     </div>
   );
+}
+
+/** 1人との点数差。相手が空席（null）なら、高さだけ残して何も出さない */
+function Diff({ value }: { value: number | null }) {
+  if (value === null) return <span className="diff empty">±0</span>;
+  return <span className={`diff ${value > 0 ? 'plus' : value < 0 ? 'minus' : 'zero'}`}>{formatDelta(value)}</span>;
 }

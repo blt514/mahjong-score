@@ -79,7 +79,15 @@ describe('保存と読み込み', () => {
   it('表示設定はおかしな値なら初期値に戻す', () => {
     const store = new MemoryStore();
     store.setItem('mjsk.prefs', '{"inputMode":"xx","dialogOrientation":"fixed"}');
-    expect(loadPrefs(store)).toEqual({ inputMode: 'both', dialogOrientation: 'fixed', dateDisplay: 'datetime' });
+    expect(loadPrefs(store)).toEqual({ inputMode: 'both', dialogOrientation: 'fixed', dateDisplay: 'datetime', showDiffs: true });
+  });
+
+  it('点数差の表示は、古い設定（項目なし）ではオン、false のときだけオフ', () => {
+    const store = new MemoryStore();
+    store.setItem('mjsk.prefs', '{"inputMode":"both"}');
+    expect(loadPrefs(store).showDiffs).toBe(true);
+    store.setItem('mjsk.prefs', '{"showDiffs":false}');
+    expect(loadPrefs(store).showDiffs).toBe(false);
   });
 });
 

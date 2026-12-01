@@ -126,6 +126,14 @@ export function SettingsDialog({
         )}
       </section>
       <section className="settings-section">
+        <h3>対局中の表示</h3>
+        {(['on', 'off'] as const).map((m) =>
+          radio('showDiffs', m, prefs.showDiffs ? 'on' : 'off', { on: '他家との点数差を出す', off: '出さない' }[m], (v) =>
+            onChangePrefs({ ...prefs, showDiffs: v === 'on' }),
+          ),
+        )}
+      </section>
+      <section className="settings-section">
         <h3>集計の日付・時刻の表示</h3>
         {(['datetime', 'date', 'none'] as DateDisplay[]).map((m) =>
           radio(
