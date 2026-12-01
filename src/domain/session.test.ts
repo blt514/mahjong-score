@@ -120,7 +120,10 @@ describe('集計', () => {
   it('合計・出場数・平均順位、全員の合計は0', () => {
     const sum = summarize(session());
     const byName = (n: string) => sum.columns.find((p) => p.name === n)!;
-    expect(sum.columns.map((p) => p.name)).toEqual(['A', 'B', 'C', 'D', 'E']);
+    // 列は順位の一覧と同じ並び（合計の大きい順）
+    expect(sum.columns.map((p) => p.name)).toEqual(sum.ranking.map((p) => p.name));
+    expect(sum.columns[0].name).toBe('A');
+    for (let i = 1; i < sum.columns.length; i++) expect(sum.columns[i - 1].total).toBeGreaterThanOrEqual(sum.columns[i].total);
     expect(byName('A').played).toBe(1);
     expect(byName('B').played).toBe(2);
     expect(sum.columns.reduce((a, p) => a + p.total, 0)).toBe(0);
@@ -158,6 +161,8 @@ describe('集計', () => {
     expect(a.total).toBe(b.total);
     expect(a.place).toBe(b.place);
     expect(a.tie).toBe(true);
+    // 合計が同じ人は、先に登場した人（A）が左
+    expect(sum.columns.indexOf(a)).toBeLessThan(sum.columns.indexOf(b));
   });
 
   it('名前なしの席は席ごとに別の人。「名前なし（下の席）」という名前の人とも混ざらない', () => {

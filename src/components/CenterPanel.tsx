@@ -20,8 +20,8 @@ function Info({ state, flashText, gameNo }: { state: GameState; flashText?: stri
         </span>
       ) : (
         <>
-          <span className="sub">{state.honba}本場</span>
-          <span className="sub">供託{state.kyotaku}</span>
+          <span className={state.honba > 0 ? 'sub on' : 'sub'}>{state.honba}本場</span>
+          <span className={state.kyotaku > 0 ? 'sub on' : 'sub'}>供託{state.kyotaku}</span>
         </>
       )}
       <span className="menu-hint" aria-hidden="true">

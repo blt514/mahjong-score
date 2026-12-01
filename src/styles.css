@@ -568,6 +568,19 @@ h3 {
   gap: 10px;
   margin: auto 0;
 }
+/* 中央のメニュー：縦1列。横向きでも横に伸びすぎないよう幅を抑える */
+.menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 420px;
+  margin: auto;
+}
+.btn.big.draw {
+  min-height: 88px;
+  font-size: 26px;
+}
 .btn.riichi {
   border-color: var(--accent);
 }
@@ -1071,6 +1084,12 @@ h3 {
   }
   .btn.big {
     min-height: 56px;
+  }
+  .btn.big.draw {
+    min-height: 64px;
+  }
+  .menu-list {
+    gap: 8px;
   }
 }
 
@@ -1656,6 +1675,17 @@ h3 {
 .btn.outlined {
   background: transparent;
   border: 2px solid var(--text-dim);
+}
+/* 「開始画面へ」と押し間違えないよう、少し離す */
+.btn.end-session {
+  margin-top: 12px;
+}
+/* 卓の中央：本場・供託が1以上のときは薄い金色で目立たせる */
+.center-info .sub.on {
+  color: #ffd97a;
+  background: rgba(242, 193, 78, 0.2);
+  border-radius: 1vmin;
+  padding: 0 1.6vmin;
 }
 .center-info .game-no {
   font-size: 3.4vmin;

@@ -67,6 +67,27 @@ export function SettingsDialog({
         </button>
       </section>
       <section className="settings-section">
+        <h3>対局</h3>
+        {confirmNew ? (
+          <div className="row">
+            <span className="warning">開始画面に移ります。新しい対局を開始するまでは、「対局に戻る」で今の対局に戻れます。</span>
+            <button type="button" className="btn" onClick={() => setConfirmNew(false)}>
+              やめる
+            </button>
+            <button type="button" className="btn primary" onClick={onNewGame}>
+              開始画面へ
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="btn" onClick={() => setConfirmNew(true)}>
+            設定を変えて続ける（集計は続きます）
+          </button>
+        )}
+        <button type="button" className="btn outlined end-session" onClick={onEndSession}>
+          対局を終了する（今日の結果をまとめる）
+        </button>
+      </section>
+      <section className="settings-section">
         <h3>和了の入力方式</h3>
         {(['both', 'hanfu', 'points'] as InputMode[]).map((m) =>
           radio('inputMode', m, prefs.inputMode, { both: '翻符と点数の両方', hanfu: '翻・符で選ぶ', points: '点数で選ぶ' }[m], (v) =>
@@ -115,27 +136,6 @@ export function SettingsDialog({
           読み込んで再開
         </button>
         {message && <p className="hint">{message}</p>}
-      </section>
-      <section className="settings-section">
-        <h3>対局</h3>
-        {confirmNew ? (
-          <div className="row">
-            <span className="warning">開始画面に移ります。新しい対局を開始するまでは、「対局に戻る」で今の対局に戻れます。</span>
-            <button type="button" className="btn" onClick={() => setConfirmNew(false)}>
-              やめる
-            </button>
-            <button type="button" className="btn primary" onClick={onNewGame}>
-              開始画面へ
-            </button>
-          </div>
-        ) : (
-          <button type="button" className="btn" onClick={() => setConfirmNew(true)}>
-            設定を変えて続ける（集計は続きます）
-          </button>
-        )}
-        <button type="button" className="btn outlined" onClick={onEndSession}>
-          対局を終了する（今日の結果をまとめる）
-        </button>
       </section>
       <details className="viewport-info" onToggle={(e) => e.currentTarget.open && setReport(viewportReport())}>
         <summary>画面の寸法</summary>

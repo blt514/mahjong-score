@@ -62,8 +62,9 @@ export function CenterMenu({
 }) {
   return (
     <Dialog deg={deg} title="メニュー" onClose={onClose}>
-      <div className="menu-grid">
-        <button type="button" className="btn big" disabled={ended} onClick={onDraw}>
+      <div className="menu-list">
+        {/* いちばん使う流局は主ボタンの色で大きく。押せないとき（終局後）は普通の色に戻す */}
+        <button type="button" className={ended ? 'btn big draw' : 'btn big draw primary'} disabled={ended} onClick={onDraw}>
           流局
         </button>
         <button type="button" className="btn big" onClick={onEdit}>

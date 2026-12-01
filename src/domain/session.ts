@@ -184,7 +184,7 @@ export interface PlayerTotal {
 }
 
 export interface SessionSummaryData {
-  /** 収支表の列の並び（登場順） */
+  /** 収支表・成績表の列の並び（合計の大きい順。順位の一覧と同じ） */
   columns: PlayerTotal[];
   /** 合計の大きい順 */
   ranking: PlayerTotal[];
@@ -222,13 +222,15 @@ export function summarize(session: Session): SessionSummaryData {
       p.dealIns += r.dealIns;
     }
   }
-  const columns = [...map.values()];
-  columns.forEach((p) => (p.avgRank = p.played > 0 ? p.avgRank / p.played : 0));
-  columns.forEach((p) => {
-    p.place = 1 + columns.filter((q) => q.total > p.total).length;
-    p.tie = columns.some((q) => q !== p && q.total === p.total);
+  // 登場順。合計が同じ人は、先に登場した人を前にする
+  const appearance = [...map.values()];
+  appearance.forEach((p) => (p.avgRank = p.played > 0 ? p.avgRank / p.played : 0));
+  appearance.forEach((p) => {
+    p.place = 1 + appearance.filter((q) => q.total > p.total).length;
+    p.tie = appearance.some((q) => q !== p && q.total === p.total);
   });
-  const ranking = [...columns].sort((a, b) => b.total - a.total || columns.indexOf(a) - columns.indexOf(b));
+  const ranking = [...appearance].sort((a, b) => b.total - a.total || appearance.indexOf(a) - appearance.indexOf(b));
+  const columns = ranking;
 
   const pick = (value: (p: PlayerTotal) => number | null, better: (a: number, b: number) => boolean) => {
     let best: number | null = null;
