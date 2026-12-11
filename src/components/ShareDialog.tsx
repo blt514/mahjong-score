@@ -21,7 +21,7 @@ export function ShareDialog({
   onStop: () => void;
   onClose: () => void;
 }) {
-  const url = roomId ? watchUrl(location.href, roomId) : '';
+  const url = roomId ? watchUrl(location.origin + location.pathname, roomId) : '';
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [starting, setStarting] = useState(false);

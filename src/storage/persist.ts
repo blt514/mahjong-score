@@ -58,6 +58,50 @@ export interface KeyValueStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
+  /** 保存してあるキーの数と、i 番目のキー（古い退避コピーを探して消すときに使う。ないストレージでは消さない） */
+  readonly length?: number;
+  key?(index: number): string | null;
+}
+
+/** 退避コピーを、種類ごとに新しい方から残す数。古いものは消して、保存の容量（約5MB）が埋まらないようにする */
+export const BACKUP_KEEP = 3;
+/** 退避コピーのキーの頭（この後ろに保存した時刻が付く） */
+export const BACKUP_PREFIXES = [
+  'mjsk.game.corrupt.',
+  'mjsk.game.replaced.',
+  'mjsk.game.error.',
+  'mjsk.session.corrupt.',
+  'mjsk.session.error.',
+  'mjsk.history.corrupt.',
+] as const;
+
+/** prefix で始まる退避コピーを、新しい方から keep 件だけ残し、古いものを消す */
+export function pruneBackups(store: KeyValueStore, prefix: string, keep = BACKUP_KEEP): void {
+  if (typeof store.length !== 'number' || !store.key) return;
+  try {
+    const found: { key: string; at: number }[] = [];
+    for (let i = 0; i < store.length; i++) {
+      const k = store.key(i);
+      if (k === null || !k.startsWith(prefix)) continue;
+      const at = Number(k.slice(prefix.length));
+      if (Number.isFinite(at)) found.push({ key: k, at });
+    }
+    found.sort((a, b) => b.at - a.at);
+    for (const f of found.slice(Math.max(0, keep))) store.removeItem(f.key);
+  } catch {
+    // 消せなくても続ける
+  }
+}
+
+/** すべての種類の退避コピーを、新しい方から BACKUP_KEEP 件だけにする（起動のときに、前の版で溜まった分を片付ける） */
+export function pruneAllBackups(store: KeyValueStore | null = defaultStore()): void {
+  if (!store) return;
+  for (const prefix of BACKUP_PREFIXES) pruneBackups(store, prefix);
+}
+
+/** 新しい退避コピーを書く前に、古いものを消して、書いたあとも BACKUP_KEEP 件に収める */
+function makeRoomForBackup(store: KeyValueStore, prefix: string): void {
+  pruneBackups(store, prefix, BACKUP_KEEP - 1);
 }
 
 function defaultStore(): KeyValueStore | null {
@@ -108,6 +152,7 @@ export function serializeGame(events: GameEvent[]): string {
 export function stashReplacedGame(events: GameEvent[], store: KeyValueStore | null = defaultStore(), now = Date.now()): boolean {
   if (!store) return false;
   try {
+    makeRoomForBackup(store, 'mjsk.game.replaced.');
     store.setItem(`mjsk.game.replaced.${now}`, serializeGame(events));
     return true;
   } catch {
@@ -135,6 +180,7 @@ export function loadGame(store: KeyValueStore | null = defaultStore(), now = Dat
   // 消さずに別のキーへ退避してから、元のキーを空ける
   const backupKey = `${CORRUPT_PREFIX}${now}`;
   try {
+    makeRoomForBackup(store, CORRUPT_PREFIX);
     store.setItem(backupKey, raw);
     store.removeItem(GAME_KEY);
     return { status: 'corrupt', backupKey };
@@ -272,6 +318,7 @@ export function isSession(x: unknown): x is Session {
 
 function backup(store: KeyValueStore, prefix: string, raw: string, now: number): void {
   try {
+    makeRoomForBackup(store, prefix);
     store.setItem(`${prefix}${now}`, raw);
   } catch {
     // 退避できなくても続ける

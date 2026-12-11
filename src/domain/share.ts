@@ -230,5 +230,6 @@ export function parseWatchOrientation(raw: string | null): 'portrait' | 'landsca
 
 /** 見る画面の URL */
 export function watchUrl(base: string, roomId: string): string {
-  return `${base.replace(/#.*$/, '')}#watch=${roomId}`;
+  // 卓のスマホの URL に付いている「?…」や「#…」は QR に入れない
+  return `${base.replace(/[?#].*$/, '')}#watch=${roomId}`;
 }

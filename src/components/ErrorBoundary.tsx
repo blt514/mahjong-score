@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { BACKUP_KEEP, pruneBackups } from '../storage/persist';
 
 /** 退避して消すデータ（過去の結果と参加者一覧は残す） */
 const RESET_KEYS = ['mjsk.game', 'mjsk.session'];
@@ -23,6 +24,8 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
       for (const key of RESET_KEYS) {
         const raw = localStorage.getItem(key);
         if (raw !== null) {
+          // 古い退避コピーを消してから書く（溜まって保存の容量が埋まらないように）
+          pruneBackups(localStorage, `${key}.error.`, BACKUP_KEEP - 1);
           localStorage.setItem(`${key}.error.${now}`, raw);
           localStorage.removeItem(key);
         }

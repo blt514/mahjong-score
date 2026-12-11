@@ -191,6 +191,8 @@ describe('部屋番号とURL', () => {
 
   it('見る画面の URL', () => {
     expect(watchUrl('https://x.test/app/#old', 'A'.repeat(22))).toBe(`https://x.test/app/#watch=${'A'.repeat(22)}`);
+    // ?以降（広告の計測の印など）は入れない
+    expect(watchUrl('https://x.test/app/?utm_source=x&id=1#old', 'A'.repeat(22))).toBe(`https://x.test/app/#watch=${'A'.repeat(22)}`);
   });
 });
 
