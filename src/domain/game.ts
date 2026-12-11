@@ -84,6 +84,20 @@ export function pointDiffs(s: Pick<GameState, 'seats' | 'scores'>, seat: Seat): 
   return { kami: diff(3), toimen: diff(2), shimo: diff(1) };
 }
 
+/** 画面上の方向 */
+export type Direction = 'up' | 'down' | 'left' | 'right';
+/** 席の画面上の位置（0＝下、1＝右、2＝上、3＝左） */
+const SCREEN_POS: readonly Direction[] = ['down', 'right', 'up', 'left'];
+
+/**
+ * 正面向きの画面（横長の対局画面）で、上家・対面・下家との差を出す方向。
+ * 相手の席の画面上の位置が、そのまま方向になる。outer は自分の席の外側（相手がいない方向）。
+ */
+export function diffSlots(seat: Seat): { kami: Direction; toimen: Direction; shimo: Direction; outer: Direction } {
+  const at = (k: number) => SCREEN_POS[(seat + k) % 4];
+  return { kami: at(3), toimen: at(2), shimo: at(1), outer: SCREEN_POS[seat] };
+}
+
 export function initialState(e: GameStartedEvent): GameState {
   const rules = normalizeRules(e.rules);
   const empty = rules.players === 3 ? e.emptySeat : undefined;
@@ -281,6 +295,17 @@ export function applyEvent(s: GameState, e: GameEvent): GameState {
       riichi[e.seat] = true;
       return { ...s, scores, riichi, kyotaku: s.kyotaku + 1, lastDeltas: deltas, lastEventId: e.id };
     }
+    case 'riichiCancel': {
+      // リーチ中のときだけ、リーチ棒をその人に戻す
+      if (s.ended || !s.riichi[e.seat] || s.kyotaku < 1) return s;
+      const deltas = zero();
+      deltas[e.seat] = RIICHI_STICK;
+      const scores = [...s.scores] as Scores;
+      scores[e.seat] += RIICHI_STICK;
+      const riichi = [...s.riichi] as GameState['riichi'];
+      riichi[e.seat] = false;
+      return { ...s, scores, riichi, kyotaku: s.kyotaku - 1, lastDeltas: deltas, lastEventId: e.id };
+    }
     case 'win':
       return s.ended ? s : applyWin(s, e);
     case 'draw':
@@ -365,6 +390,8 @@ export function describeEvent(before: GameState, e: GameEvent): string {
       return '対局開始';
     case 'riichi':
       return `${name(e.seat)} リーチ`;
+    case 'riichiCancel':
+      return `${name(e.seat)} リーチ取消`;
     case 'win': {
       const dealer = dealerSeat(before);
       const parts = e.winners.map((w) => {

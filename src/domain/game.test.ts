@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeEvent, type GameEvent, type Seat, type WinEntry } from './events';
 import { DEFAULT_RULES, type Rules } from './rules';
-import { canRiichi, dealerSeat, finalResult, pointDiffs, replay, roundGoshaRokunyu, roundLabel, seatWind, type GameState } from './game';
+import { canRiichi, dealerSeat, diffSlots, finalResult, pointDiffs, replay, roundGoshaRokunyu, roundLabel, seatWind, type GameState } from './game';
 import { DEFAULT_SANMA_RULES } from './rules';
 import type { HandValue } from './score';
 
@@ -11,6 +11,7 @@ const mangan: HandValue = { kind: 'limit', limit: 'mangan' };
 const start = (rules: Partial<Rules> = {}, dealerSeat: Seat = 0) =>
   makeEvent({ type: 'start', rules: { ...DEFAULT_RULES, ...rules }, names: ['', '', '', ''], dealerSeat });
 const riichi = (seat: Seat) => makeEvent({ type: 'riichi', seat });
+const riichiCancel = (seat: Seat) => makeEvent({ type: 'riichiCancel', seat });
 const ron = (loser: Seat, ...winners: WinEntry[]) => makeEvent({ type: 'win', winType: 'ron', winners, loser });
 const tsumo = (seat: Seat, value: HandValue) => makeEvent({ type: 'win', winType: 'tsumo', winners: [{ seat, value }] });
 const draw = (...tenpai: Seat[]) => makeEvent({ type: 'draw', tenpai });
@@ -85,6 +86,47 @@ describe('リーチと供託', () => {
     expect(canRiichi(low, 1)).toBe(false);
     const lowNoTobi = run(start({ tobi: false }), edit([25000, 500, 49500, 25000], 0));
     expect(canRiichi(lowNoTobi, 1)).toBe(true);
+  });
+});
+
+describe('正面向きの画面で点数差を出す方向', () => {
+  it('相手の席の方向に出し、自分の席の外側には出さない', () => {
+    expect(diffSlots(0)).toEqual({ kami: 'left', toimen: 'up', shimo: 'right', outer: 'down' });
+    expect(diffSlots(1)).toEqual({ kami: 'down', toimen: 'left', shimo: 'up', outer: 'right' });
+    expect(diffSlots(2)).toEqual({ kami: 'right', toimen: 'down', shimo: 'left', outer: 'up' });
+    expect(diffSlots(3)).toEqual({ kami: 'up', toimen: 'right', shimo: 'down', outer: 'left' });
+  });
+});
+
+describe('リーチ取消', () => {
+  it('リーチを取り消すと、点数・供託・リーチの印が元に戻る', () => {
+    const s = run(start(), riichi(1), riichi(2), riichiCancel(1));
+    expect(s.scores).toEqual([25000, 25000, 24000, 25000]);
+    expect(s.kyotaku).toBe(1);
+    expect(s.riichi).toEqual([false, false, true, false]);
+    expect(s.lastDeltas).toEqual([0, 1000, 0, 0]);
+  });
+
+  it('リーチ中でない席の取消は何もしない', () => {
+    const s = run(start(), riichi(2), riichiCancel(1));
+    expect(s.scores).toEqual([25000, 25000, 24000, 25000]);
+    expect(s.kyotaku).toBe(1);
+    expect(run(start(), riichi(1), riichiCancel(1), riichiCancel(1)).scores[1]).toBe(25000);
+  });
+
+  it('取り消した後にもう一度リーチでき、取消を消すとリーチ中に戻る', () => {
+    const again = run(start(), riichi(1), riichiCancel(1), riichi(1));
+    expect(again.riichi[1]).toBe(true);
+    expect(again.kyotaku).toBe(1);
+    const undone = run(start(), riichi(1));
+    expect(undone.riichi[1]).toBe(true);
+    expect(undone.scores[1]).toBe(24000);
+  });
+
+  it('取り消した人は、和了のときの供託に入らない', () => {
+    const s = run(start(), riichi(1), riichi(2), riichiCancel(1), ron(3, { seat: 2, value: hf(1, 30) }));
+    expect(total(s)).toBe(100000);
+    expect(s.kyotaku).toBe(0);
   });
 });
 

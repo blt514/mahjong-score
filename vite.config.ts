@@ -11,7 +11,7 @@ const APP_VERSION: string = JSON.parse(readFileSync(new URL('./package.json', im
 const base = process.env.BASE_PATH ?? '/';
 
 /**
- * みんなのスマホで見る（Firebase）の通信先。自分のデータベースのホスト名と、匿名ログインの先だけを許す
+ * 観戦モード（Firebase）の通信先。自分のデータベースのホスト名と、匿名ログインの先だけを許す
  * （*.firebaseio.com のような広い指定は、ほかの人の Firebase にもデータを送れる道になるため使わない）。
  */
 const firebaseHosts = (() => {

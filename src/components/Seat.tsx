@@ -1,5 +1,5 @@
 import type { Seat as SeatNo } from '../domain/events';
-import { dealerSeat, finalResult, formatPoints, isActive, pointDiffs, seatName, seatWind, type GameState } from '../domain/game';
+import { dealerSeat, diffSlots, finalResult, formatPoints, isActive, pointDiffs, seatName, seatWind, type Direction, type GameState } from '../domain/game';
 import { useLongPress } from '../hooks/useLongPress';
 import { formatDelta } from './DeltaPreview';
 import { Rotated, seatRotation } from './Rotated';
@@ -71,7 +71,69 @@ export function Seat({
   const seatLabel = `${seatWind(state, seat)}家${isDealer ? '（親）' : ''} ${seatName(state, seat)} ${score}点${
     result ? ` ${rank}位 ${formatPoints(result.points[seat])}` : ''
   }${state.riichi[seat] ? ' リーチ中' : ''}${diffLabel}`;
-  const inner = (
+  const head = (
+    <span className="seat-head">
+      <span className="wind">{seatWind(state, seat)}</span>
+      {isDealer && <span className="dealer-badge">親</span>}
+      <span className="seat-name">{state.names[seat].trim()}</span>
+      {rank !== null && <span className="rank-badge">{rank}位</span>}
+    </span>
+  );
+  const scoreEl = result ? (
+    <span className={`score final-points ${result.points[seat] > 0 ? 'plus' : result.points[seat] < 0 ? 'minus' : ''}`}>
+      {formatPoints(result.points[seat])}
+    </span>
+  ) : (
+    <span className="score">{score}</span>
+  );
+  const stick = (
+    <span className="riichi-stick" aria-hidden="true">
+      <span className="stick">
+        <span className="dot" />
+      </span>
+      <span className="riichi-label">リーチ</span>
+    </span>
+  );
+
+  // 正面向き（横長の画面）：差はその相手の席の方向に、点数の増減とリーチ取消は席の外側に出す
+  const slots = upright ? diffSlots(seat) : null;
+  const diffAt = (dir: Direction) => {
+    if (!slots || !diffs) return null;
+    const who = (['kami', 'toimen', 'shimo'] as const).find((k) => slots[k] === dir);
+    const v = who ? diffs[who] : null;
+    return v === null ? null : (
+      <span className={`u-${dir}`} aria-hidden="true">
+        <Diff value={v} />
+      </span>
+    );
+  };
+  // 点数の増減：左右の席は外側（幅を空けておく）、上下の席は横幅が広いので右端
+  const sideSeat = slots !== null && (slots.outer === 'left' || slots.outer === 'right');
+  const deltaSide = slots && sideSeat ? slots.outer : 'right';
+  const uprightInner = slots && (
+    <>
+      {diffAt('up')}
+      <span className="u-head">{head}</span>
+      {diffAt('left')}
+      <span className="u-score">{scoreEl}</span>
+      {diffAt('right')}
+      {result ? (
+        <span className="u-sub raw-score">{score}点</span>
+      ) : (
+        // リーチ棒の段は、リーチしていなくても高さを残す（下の差の位置が動かないように）
+        <span className={state.riichi[seat] ? 'u-sub' : 'u-sub u-hidden'}>{stick}</span>
+      )}
+      {diffAt('down')}
+      {flash && (
+        <span className={`delta u-delta u-delta-${deltaSide} ${delta > 0 ? 'plus' : 'minus'}`} role="status">
+          {formatDelta(delta)}
+        </span>
+      )}
+    </>
+  );
+  const cancelCorner = slots ? { right: 'top-right', left: 'top-left', up: 'top-left', down: 'bottom-left' }[slots.outer] : null;
+
+  const inner = uprightInner ?? (
     <>
       <span className="seat-side kami" aria-hidden="true">
         {/* リーチ取消のボタンが出ている間は、ボタンの下に隠れるので出さない */}
@@ -83,30 +145,10 @@ export function Seat({
             <Diff value={diffs.toimen} />
           </span>
         )}
-        <span className="seat-head">
-          <span className="wind">{seatWind(state, seat)}</span>
-          {isDealer && <span className="dealer-badge">親</span>}
-          <span className="seat-name">{state.names[seat].trim()}</span>
-          {rank !== null && <span className="rank-badge">{rank}位</span>}
-        </span>
-        {result ? (
-          <>
-            <span className={`score final-points ${result.points[seat] > 0 ? 'plus' : result.points[seat] < 0 ? 'minus' : ''}`}>
-              {formatPoints(result.points[seat])}
-            </span>
-            <span className="raw-score">{score}点</span>
-          </>
-        ) : (
-          <span className="score">{score}</span>
-        )}
-        {state.riichi[seat] && (
-          <span className="riichi-stick" aria-hidden="true">
-            <span className="stick">
-              <span className="dot" />
-            </span>
-            <span className="riichi-label">リーチ</span>
-          </span>
-        )}
+        {head}
+        {scoreEl}
+        {result && <span className="raw-score">{score}点</span>}
+        {state.riichi[seat] && stick}
       </span>
       <span className="seat-side shimo">
         {flash ? (
@@ -128,11 +170,11 @@ export function Seat({
     <div className={`seat-area ${POS[seat]}`}>
       <Rotated deg={deg} className="seat-rot">
         {readOnly ? (
-          <div className={seatClass} role="group" aria-label={seatLabel}>
+          <div className={upright ? `${seatClass} upright${sideSeat ? ` pad-${slots.outer}` : ''}` : seatClass} role="group" aria-label={seatLabel}>
             {inner}
           </div>
         ) : (
-          <button type="button" className={seatClass} onClick={onTap} aria-label={seatLabel} {...press.handlers}>
+          <button type="button" className={upright ? `${seatClass} upright${sideSeat ? ` pad-${slots.outer}` : ''}` : seatClass} onClick={onTap} aria-label={seatLabel} {...press.handlers}>
             {inner}
             {/* 長押しの間、区画の枠に沿って線が満ちていく */}
             {press.phase !== 'idle' && (
@@ -143,7 +185,7 @@ export function Seat({
           </button>
         )}
         {showRiichiCancel && (
-          <button type="button" className="btn riichi-cancel" onClick={onRiichiCancel}>
+          <button type="button" className={cancelCorner ? `btn riichi-cancel at-${cancelCorner}` : 'btn riichi-cancel'} onClick={onRiichiCancel}>
             リーチ取消
           </button>
         )}

@@ -86,6 +86,11 @@ describe('読み込むデータの検証', () => {
     expect(parseGame(serializeGame(ev))).toBeNull();
   });
 
+  it('リーチ取消を読み込める', () => {
+    const ev = [...good().slice(0, 2), makeEvent({ type: 'riichiCancel', seat: 2 })];
+    expect(parseGame(serializeGame(ev))?.events).toEqual(ev);
+  });
+
   it('三麻で空席の人の立直は読み込まない', () => {
     const ev = [
       makeEvent({ type: 'start', rules: DEFAULT_SANMA_RULES, names: ['A', 'B', 'C', ''], dealerSeat: 0, emptySeat: 3 }),

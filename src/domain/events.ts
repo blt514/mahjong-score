@@ -33,6 +33,12 @@ export interface RiichiEvent extends EventBase {
   seat: Seat;
 }
 
+/** リーチの取り消し（リーチ棒を戻す） */
+export interface RiichiCancelEvent extends EventBase {
+  type: 'riichiCancel';
+  seat: Seat;
+}
+
 export interface WinEntry {
   seat: Seat;
   value: HandValue;
@@ -64,12 +70,13 @@ export interface ManualEditEvent extends EventBase {
   kyotaku: number;
 }
 
-export type GameEvent = GameStartedEvent | RiichiEvent | WinEvent | DrawEvent | ManualEditEvent;
+export type GameEvent = GameStartedEvent | RiichiEvent | RiichiCancelEvent | WinEvent | DrawEvent | ManualEditEvent;
 
 /** GameEvent から共通の項目を除いたもの（新しくイベントを作るときに使う） */
 export type NewEvent =
   | Omit<GameStartedEvent, keyof EventBase>
   | Omit<RiichiEvent, keyof EventBase>
+  | Omit<RiichiCancelEvent, keyof EventBase>
   | Omit<WinEvent, keyof EventBase>
   | Omit<DrawEvent, keyof EventBase>
   | Omit<ManualEditEvent, keyof EventBase>;

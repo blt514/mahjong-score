@@ -17,7 +17,7 @@ export const MAX_NAME = 8;
 const MAX_POINTS = 10_000_000;
 const MAX_COUNT = 999;
 const LIMITS: readonly LimitName[] = ['mangan', 'haneman', 'baiman', 'sanbaiman', 'yakuman'];
-const TYPES = ['start', 'riichi', 'win', 'draw', 'edit'] as const;
+const TYPES = ['start', 'riichi', 'riichiCancel', 'win', 'draw', 'edit'] as const;
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const isInt = (x: unknown, min: number, max: number): x is number =>
@@ -81,6 +81,7 @@ export function isValidEvent(x: unknown, start?: { players: 3 | 4; emptySeat?: S
         isValidRules(x.rules)
       );
     case 'riichi':
+    case 'riichiCancel':
       return active(x.seat);
     case 'win':
       return (

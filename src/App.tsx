@@ -493,7 +493,11 @@ export default function App() {
               else if (canRiichi(state, seat)) {
                 dispatch({ type: 'riichi', seat });
                 navigator.vibrate?.(30);
-              } else setModal({ kind: 'seatMenu', seat }); // リーチ済み・1000点未満は、理由の出るメニューを開く
+              } else if (state.riichi[seat]) {
+                // リーチ中なら、長押しでリーチを取り消す（真ん中のメニューの「取り消し」で戻せる）
+                dispatch({ type: 'riichiCancel', seat });
+                navigator.vibrate?.(30);
+              } else setModal({ kind: 'seatMenu', seat }); // 1000点未満は、理由の出るメニューを開く
             }}
           />
         ))}
@@ -508,7 +512,7 @@ export default function App() {
         <div className="status-line">
           {share.roomId && (
             <button type="button" className={`share-badge ${share.status === 'error' || share.notice ? 'warn' : ''}`} onClick={() => setModal({ kind: 'share', deg: centerDeg(0) })}>
-              {share.notice ? '共有中・QR が変わりました' : share.status === 'error' ? '共有中・送れていません' : '共有中'}
+              {share.notice ? '観戦モード中・QR が変わりました' : share.status === 'error' ? '観戦モード中・送れていません' : '観戦モード中'}
             </button>
           )}
           {saveFailed && <span className="save-failed">⚠ 保存できませんでした</span>}
@@ -537,6 +541,7 @@ export default function App() {
           deg={seatDeg(modal.seat)}
           canRiichi={canRiichi(state, modal.seat)}
           onRiichi={() => dispatch({ type: 'riichi', seat: modal.seat })}
+          onRiichiCancel={() => dispatch({ type: 'riichiCancel', seat: modal.seat })}
           onRon={() => setModal({ kind: 'win', seat: modal.seat, winType: 'ron' })}
           onTsumo={() => setModal({ kind: 'win', seat: modal.seat, winType: 'tsumo' })}
           onClose={close}

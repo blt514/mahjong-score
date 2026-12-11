@@ -193,32 +193,108 @@ h3 {
   grid-template-columns: 30% 1fr 30%;
   grid-template-rows: 28% 1fr 28%;
 }
-/* 横長の画面の左右の席は、回さないので幅が狭い。点数と左右の差が収まるよう、席の幅（cqw）でも文字を抑える */
-.app.landscape .score {
-  font-size: min(11vmin, 40cqh, 14cqw);
+/* ---------- 正面向きの席（横長の画面） ----------
+   差はその相手の席の方向（上・下・左・右）に置く。点数の行だけを3つの欄にし、空の欄は幅を取らずにまとめて真ん中に置く。
+   左右の席は幅が狭いので、文字は席の幅（cqw）と高さ（cqh）でも抑える */
+.seat.upright {
+  grid-template-columns: auto auto auto;
+  grid-template-rows: 1fr auto auto auto auto auto 1fr;
+  justify-content: center;
+  column-gap: 1.2vmin;
 }
-.app.landscape .diff {
-  font-size: clamp(11px, min(5vmin, 17cqh, 7cqw), 22px);
+.seat.upright > * {
+  justify-self: center;
 }
-.app.landscape .delta {
-  font-size: min(6vmin, 20cqh, 7cqw);
-  padding: 0.6vmin 1vmin;
+.seat.upright .u-up {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  margin-bottom: 0.6vmin;
 }
-.app.landscape .seat-side.kami {
-  padding-right: 1vmin;
+.seat.upright .u-head {
+  grid-row: 3;
+  grid-column: 1 / -1;
+  max-width: 100%;
+  margin-bottom: 0.6vmin;
 }
-.app.landscape .seat-side.shimo {
-  padding-left: 1vmin;
+.seat.upright .u-left {
+  grid-row: 4;
+  grid-column: 1;
+  justify-self: end;
 }
-.app.landscape .stick {
+.seat.upright .u-score {
+  grid-row: 4;
+  grid-column: 2;
+}
+.seat.upright .u-right {
+  grid-row: 4;
+  grid-column: 3;
+  justify-self: start;
+}
+.seat.upright .u-sub {
+  grid-row: 5;
+  grid-column: 1 / -1;
+  margin-top: 0.6vmin;
+}
+.seat.upright .u-hidden {
+  visibility: hidden;
+}
+.seat.upright .u-down {
+  grid-row: 6;
+  grid-column: 1 / -1;
+  margin-top: 0.6vmin;
+}
+.seat.upright .score {
+  font-size: min(11vmin, 34cqh, 12cqw);
+}
+.seat.upright .diff {
+  font-size: clamp(11px, min(5vmin, 13cqh, 6cqw), 22px);
+}
+.seat.upright .stick {
   width: min(22vmin, 24cqw);
 }
-/* リーチ取消のボタンは、点数に重ならないよう席の左上に置く */
-.app.landscape .riichi-cancel {
+/* 点数の増減は、席の外側のふちに重ねて出す（点数や差の位置を動かさない） */
+.seat.upright .u-delta {
+  position: absolute;
+  font-size: min(6vmin, 16cqh, 6cqw);
+  padding: 0.4vmin 1vmin;
+}
+.u-delta-right {
+  right: 4px;
+  top: 50%;
+  translate: 0 -50%;
+}
+.u-delta-left {
+  left: 4px;
+  top: 50%;
+  translate: 0 -50%;
+}
+/* 左右の席は、外側に点数の増減の分の幅を空けておき、出ても点数に重ならず位置も動かない */
+.seat.upright.pad-right {
+  padding-right: calc(min(6vmin, 16cqh, 6cqw) * 3.8 + 2vmin + 4px);
+}
+.seat.upright.pad-left {
+  padding-left: calc(min(6vmin, 16cqh, 6cqw) * 3.8 + 2vmin + 4px);
+}
+/* リーチ取消のボタンは、席の外側の角に置く */
+.riichi-cancel[class*='at-'] {
+  transform: none;
+  font-size: 12px;
+  padding: 4px 8px;
+  min-height: 0;
+}
+.riichi-cancel.at-top-left {
   top: 6px;
   left: 6px;
-  transform: none;
-  font-size: 13px;
+}
+.riichi-cancel.at-top-right {
+  top: 6px;
+  left: auto;
+  right: 6px;
+}
+.riichi-cancel.at-bottom-left {
+  top: auto;
+  bottom: 6px;
+  left: 6px;
 }
 
 .table {
@@ -2071,7 +2147,7 @@ h3 {
   display: block;
 }
 
-/* ---------- みんなのスマホで見る（卓のスマホ） ---------- */
+/* ---------- 観戦モード（卓のスマホ） ---------- */
 .share-badge {
   border: 1px solid var(--accent);
   background: transparent;

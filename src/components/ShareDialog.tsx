@@ -3,7 +3,7 @@ import { watchUrl } from '../domain/share';
 import type { ShareStatus } from '../sharing/useShareHost';
 import { Dialog } from './Dialog';
 
-/** 卓のスマホ：みんなのスマホで見る（始める前の注意、QR、やめる） */
+/** 卓のスマホ：観戦モード（始める前の注意、QR、やめる） */
 export function ShareDialog({
   deg,
   roomId,
@@ -50,7 +50,7 @@ export function ShareDialog({
     return (
       <Dialog
         deg={deg}
-        title="みんなのスマホで見る"
+        title="観戦モード"
         onClose={onClose}
         footer={
           <>
@@ -71,7 +71,7 @@ export function ShareDialog({
           </>
         }
       >
-        <p>参加者が自分のスマホで、今の点数と直前の出来事を見られるようにします（見るだけで、入力はこのスマホだけ）。</p>
+        <p>打っている人も見ている人も、自分のスマホで今の点数と直前の出来事を見られるようにします（見るだけで、入力はこのスマホだけ）。</p>
         <p className="share-warning">
           名前と点数が Google のサーバーを通ります。URL を知っている人は誰でも見られるので、広く送らないでください。
         </p>
@@ -83,7 +83,7 @@ export function ShareDialog({
   return (
     <Dialog
       deg={deg}
-      title="みんなのスマホで見る"
+      title="観戦モード"
       onClose={onClose}
       footer={
         <>

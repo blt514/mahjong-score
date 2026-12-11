@@ -10,6 +10,7 @@ export function SeatMenu({
   deg,
   canRiichi,
   onRiichi,
+  onRiichiCancel,
   onRon,
   onTsumo,
   onClose,
@@ -19,6 +20,8 @@ export function SeatMenu({
   deg: number;
   canRiichi: boolean;
   onRiichi: () => void;
+  /** リーチの取り消し（リーチ中のとき） */
+  onRiichiCancel: () => void;
   onRon: () => void;
   onTsumo: () => void;
   onClose: () => void;
@@ -27,10 +30,17 @@ export function SeatMenu({
     <Dialog deg={deg} title={seatName(state, seat)} onClose={onClose}>
       {/* 上からリーチ・ロン・ツモの3行。押し間違えると困るリーチとロンの間は広く空ける */}
       <div className="seat-menu-list">
-        <button type="button" className="btn riichi" disabled={!canRiichi} onClick={onRiichi}>
-          リーチ
-          <small>{canRiichi ? '席の長押しでもリーチ' : state.riichi[seat] ? 'リーチ済み' : '1000点未満'}</small>
-        </button>
+        {state.riichi[seat] ? (
+          <button type="button" className="btn riichi" onClick={onRiichiCancel}>
+            リーチ取消
+            <small>席の長押しでも取消</small>
+          </button>
+        ) : (
+          <button type="button" className="btn riichi" disabled={!canRiichi} onClick={onRiichi}>
+            リーチ
+            <small>{canRiichi ? '席の長押しでもリーチ' : '1000点未満'}</small>
+          </button>
+        )}
         <button type="button" className="btn" onClick={onRon}>
           ロン
         </button>
@@ -67,7 +77,7 @@ export function CenterMenu({
   onEdit: () => void;
   onUndo: () => void;
   onSettings: () => void;
-  /** みんなのスマホで見る（共有の機能を出さないときは undefined） */
+  /** 観戦モード（共有の機能を出さないときは undefined） */
   onShare?: () => void;
   sharing?: boolean;
   onClose: () => void;
@@ -91,7 +101,7 @@ export function CenterMenu({
         </button>
         {onShare && (
           <button type="button" className="btn big" onClick={onShare}>
-            {sharing ? '共有中（QR を出す）' : 'みんなのスマホで見る'}
+            {sharing ? '観戦モード中（QR を出す）' : '観戦モード'}
           </button>
         )}
         <button type="button" className="btn big" onClick={onToggleOrientation}>
