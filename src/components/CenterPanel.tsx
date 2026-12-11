@@ -1,12 +1,12 @@
 import { roundLabel, type GameState } from '../domain/game';
 
-function Info({ state, flashText, gameNo }: { state: GameState; flashText?: string; gameNo: number }) {
+function Info({ state, flashText, gameNo, readOnly }: { state: GameState; flashText?: string; gameNo: number; readOnly?: boolean }) {
   if (state.ended) {
     return (
       <div className="center-info">
         <span className="game-no">第{gameNo}回</span>
         <span className="round">終局</span>
-        <span className="menu-hint">タップで結果</span>
+        {!readOnly && <span className="menu-hint">タップで結果</span>}
       </div>
     );
   }
@@ -24,9 +24,11 @@ function Info({ state, flashText, gameNo }: { state: GameState; flashText?: stri
           <span className={state.kyotaku > 0 ? 'sub on' : 'sub'}>供託{state.kyotaku}</span>
         </>
       )}
-      <span className="menu-hint" aria-hidden="true">
-        ≡ メニュー
-      </span>
+      {!readOnly && (
+        <span className="menu-hint" aria-hidden="true">
+          ≡ メニュー
+        </span>
+      )}
     </div>
   );
 }
@@ -41,12 +43,27 @@ export function CenterPanel({
   flashText,
   gameNo,
   onTap,
+  readOnly = false,
 }: {
   state: GameState;
   flashText?: string;
   gameNo: number;
   onTap: (deg: number) => void;
+  /** 見るだけ（参加者のスマホ）。押せる部品にせず、「メニュー」の案内を出さない */
+  readOnly?: boolean;
 }) {
+  if (readOnly) {
+    return (
+      <div className="center-area">
+        <div className="center-half upper">
+          <Info state={state} flashText={flashText} gameNo={gameNo} readOnly />
+        </div>
+        <div className="center-half lower">
+          <Info state={state} flashText={flashText} gameNo={gameNo} readOnly />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="center-area">
       <button type="button" className="center-half upper" onClick={() => onTap(180)} aria-label="メニュー（上向き）">

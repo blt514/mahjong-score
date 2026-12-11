@@ -1,15 +1,29 @@
-import { Component, useEffect, useState, type ReactNode } from 'react';
-import type { Seat } from '../domain/events';
-import { othersFrom, parseShareView, type SharedSeat, type ShareView } from '../domain/share';
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Seat as SeatNo } from '../domain/events';
+import {
+  parseShareView,
+  rotateState,
+  shouldFlash,
+  toGameState,
+  VERSION_MISMATCH,
+  type ShareView,
+} from '../domain/share';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { loadFirebase } from '../sharing/client';
+import { CenterPanel } from './CenterPanel';
+import { Seat } from './Seat';
 
 /** 参加者のスマホに覚えておく、自分の名前（卓のスマホのデータとは別のキー） */
 const ME_KEY = 'mjsk.watch.me';
 /** 見ているだけ */
 const NONE = '\u0000none';
-const STALE_MS = 2 * 60_000;
+/** 卓のスマホは1分ごとに書き直すので、3分届かなければ「少し前の点数」 */
+const STALE_MS = 3 * 60_000;
 const EXPIRE_MS = 24 * 3600_000;
+/** 新しい入力のとき、直前の出来事と増減を出す長さ（卓の画面と同じ） */
+const FLASH_MS = 4000;
+const SEATS: SeatNo[] = [0, 1, 2, 3];
+const noop = () => {};
 
 const loadMe = (): string | null => {
   try {
@@ -27,31 +41,33 @@ const saveMe = (v: string | null) => {
   }
 };
 
-const seatOf = (view: ShareView, s: Seat): SharedSeat | undefined => view.seats[String(s) as '0'];
-const activeSeats = (view: ShareView): Seat[] => ([0, 1, 2, 3] as Seat[]).filter((s) => seatOf(view, s));
-const WIND_ORDER = ['東', '南', '西', '北'];
 const pad = (n: number) => String(n).padStart(2, '0');
 const timeLabel = (t: number) => {
   const d = new Date(t);
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
-const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '±0');
 
-type Phase = { kind: 'loading' } | { kind: 'live' } | { kind: 'ended' } | { kind: 'broken' } | { kind: 'error' };
+type Phase = 'loading' | 'live' | 'ended' | 'broken' | 'old' | 'error';
 
-/** 参加者のスマホ：見るだけの画面 */
+/** 参加者のスマホ：卓のスマホと同じ画面を、見るだけで出す */
 function WatchScreen({ roomId }: { roomId: string }) {
   const [view, setView] = useState<ShareView | null>(null);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
-  const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
+  const [phase, setPhase] = useState<Phase>('loading');
   const [connected, setConnected] = useState(true);
   const [me, setMe] = useState<string | null>(loadMe);
   const [now, setNow] = useState(() => Date.now());
+  const [flashing, setFlashing] = useState(false);
+  const lastN = useRef<number | null>(null);
+  const flashTimer = useRef<number | undefined>(undefined);
   useWakeLock(true);
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(t);
+    return () => {
+      window.clearInterval(t);
+      window.clearTimeout(flashTimer.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -65,25 +81,38 @@ function WatchScreen({ roomId }: { roomId: string }) {
             roomId,
             ({ view: raw, updatedAt: at }) => {
               if (raw === null || (at !== null && Date.now() - at > EXPIRE_MS)) {
-                setPhase({ kind: 'ended' });
+                setPhase('ended');
                 return;
               }
               const v = parseShareView(raw);
-              if (!v) {
-                setPhase({ kind: 'broken' });
+              if (v === VERSION_MISMATCH) {
+                setPhase('old');
                 return;
               }
+              if (!v) {
+                setPhase('broken');
+                return;
+              }
+              // 新しい入力のときだけ光らせる（初めて読んだとき・同じ値の再送・取り消しでは光らせない）
+              if (shouldFlash(lastN.current, v.n)) {
+                setFlashing(true);
+                window.clearTimeout(flashTimer.current);
+                flashTimer.current = window.setTimeout(() => setFlashing(false), FLASH_MS);
+              } else if (lastN.current !== null && v.n < lastN.current) {
+                setFlashing(false);
+              }
+              lastN.current = v.n;
               setView(v);
               setUpdatedAt(at);
               setNow(Date.now());
-              setPhase({ kind: 'live' });
+              setPhase('live');
             },
-            () => setPhase({ kind: 'error' }),
+            () => setPhase('error'),
           ),
         );
         stops.push(fb.watchConnected(setConnected));
       },
-      () => !cancelled && setPhase({ kind: 'error' }),
+      () => !cancelled && setPhase('error'),
     );
     return () => {
       cancelled = true;
@@ -92,41 +121,53 @@ function WatchScreen({ roomId }: { roomId: string }) {
     };
   }, [roomId]);
 
+  const state = useMemo(() => (view ? toGameState(view) : null), [view]);
+
   const choose = (v: string | null) => {
     saveMe(v);
     setMe(v);
   };
 
-  if (!view) {
+  if (phase === 'old') {
+    return (
+      <div className="watch">
+        <h1 className="watch-title">アプリを読み込み直してください</h1>
+        <p className="watch-message">卓のスマホと、このスマホのアプリの版が違います。</p>
+        <button type="button" className="btn big" onClick={() => location.reload()}>
+          読み込み直す
+        </button>
+      </div>
+    );
+  }
+
+  if (!view || !state) {
     return (
       <div className="watch">
         <h1 className="watch-title">点数を見る</h1>
         <p className="watch-message">
-          {phase.kind === 'loading' && 'つないでいます…'}
-          {phase.kind === 'ended' && '共有は終わりました'}
-          {phase.kind === 'broken' && '読めないデータです。卓のスマホで QR を出し直してもらってください'}
-          {phase.kind === 'error' && 'つなげませんでした。ネットにつながっているか確かめて、読み込み直してください'}
+          {phase === 'loading' && 'つないでいます…'}
+          {phase === 'ended' && '共有は終わりました'}
+          {phase === 'broken' && '読めないデータです。卓のスマホで QR を出し直してもらってください'}
+          {phase === 'error' && 'つなげませんでした。ネットにつながっているか確かめて、読み込み直してください'}
         </p>
       </div>
     );
   }
 
-  const seats = activeSeats(view);
-  const named = seats.filter((s) => seatOf(view, s)!.name);
-  const mySeat = me && me !== NONE ? named.find((s) => seatOf(view, s)!.name === me) : undefined;
+  const named = state.seats.filter((s) => state.names[s].trim());
+  const mySeat = me && me !== NONE ? named.find((s) => state.names[s].trim() === me) : undefined;
   const choosing = me === null || (me !== NONE && mySeat === undefined);
-  const ended = phase.kind === 'ended';
-  const stale = !ended && updatedAt !== null && now - updatedAt > STALE_MS;
+  const ended = phase === 'ended';
 
   if (choosing && !ended) {
     return (
       <div className="watch">
         <h1 className="watch-title">あなたはどの人ですか？</h1>
-        <p className="watch-message small">選ぶと、自分との点差が出ます（このスマホに覚えておきます）</p>
+        <p className="watch-message small">選ぶと、自分の席が画面の下に来ます（このスマホに覚えておきます）</p>
         <div className="watch-choose">
           {named.map((s) => (
-            <button key={s} type="button" className="btn big" onClick={() => choose(seatOf(view, s)!.name)}>
-              {seatOf(view, s)!.name}
+            <button key={s} type="button" className="btn big" onClick={() => choose(state.names[s].trim())}>
+              {state.names[s].trim()}
             </button>
           ))}
           <button type="button" className="btn big outlined" onClick={() => choose(NONE)}>
@@ -137,58 +178,53 @@ function WatchScreen({ roomId }: { roomId: string }) {
     );
   }
 
-  const order =
-    mySeat !== undefined
-      ? [mySeat, ...othersFrom(view, mySeat)]
-      : [...seats].sort((a, b) => WIND_ORDER.indexOf(seatOf(view, a)!.wind) - WIND_ORDER.indexOf(seatOf(view, b)!.wind));
-  const top = Math.max(...seats.map((s) => seatOf(view, s)!.score));
-  const REL = ['', '下家', '対面', '上家'];
+  // 自分の席が下に来るよう回す（見ているだけの人は、卓のスマホと同じ向き）
+  const shown = mySeat !== undefined ? rotateState(state, mySeat) : state;
+  const stale = !ended && updatedAt !== null && now - updatedAt > STALE_MS;
+  const warning = ended
+    ? '共有は終わりました'
+    : !connected
+      ? 'つながっていません'
+      : stale
+        ? '少し前の点数です'
+        : '';
 
   return (
-    <div className={`watch ${ended ? 'ended' : ''}`}>
-      <header className="watch-head">
-        <span className="watch-round">{view.round}</span>
-        <span>{view.honba}本場</span>
-        <span>供託{view.kyotaku}</span>
-        {view.ended && <span className="watch-tag">終局</span>}
-      </header>
-      {ended && <p className="watch-banner">共有は終わりました（最後の点数を表示しています）</p>}
-      {!ended && !connected && <p className="watch-banner warn">つながっていません</p>}
-      {!ended && connected && stale && <p className="watch-banner warn">少し前の点数です</p>}
-      <ol className="watch-list">
-        {order.map((s, i) => {
-          const p = seatOf(view, s)!;
-          const isMe = s === mySeat;
-          const diff = mySeat !== undefined ? seatOf(view, mySeat)!.score - p.score : p.score - top;
-          const rel = mySeat !== undefined && !isMe ? REL[(s - mySeat + 4) % 4] : '';
-          return (
-            <li key={s} className={`watch-row ${isMe ? 'me' : ''}`}>
-              <span className={`watch-wind ${p.dealer ? 'dealer' : ''}`}>{p.wind}</span>
-              <span className="watch-name">
-                {p.name || `${p.wind}家`}
-                {isMe && <small>あなた</small>}
-                {rel && <small>{rel}</small>}
-                {p.dealer && <small className="dealer-tag">親</small>}
-                {p.riichi && <small className="riichi-tag">リーチ</small>}
-              </span>
-              <span className="watch-score">{p.score.toLocaleString('ja-JP')}</span>
-              {!isMe && (
-                <span className={`watch-diff ${diff > 0 ? 'plus' : diff < 0 ? 'minus' : ''}`}>
-                  {mySeat !== undefined ? signed(diff) : i === 0 || diff === 0 ? 'トップ' : signed(diff)}
-                </span>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-      {mySeat !== undefined && <p className="watch-note">差は「自分の点数 − その人の点数」</p>}
-      <footer className="watch-foot">
-        {view.last && <p className="watch-last">直前：{view.last}</p>}
-        {updatedAt !== null && <p className="watch-time">{timeLabel(updatedAt)} 更新</p>}
-        <button type="button" className="btn small" onClick={() => choose(null)}>
+    <div className={`app watch-table ${ended ? 'ended' : ''}`}>
+      <div className="table">
+        {SEATS.map((seat) => (
+          <Seat
+            key={seat}
+            state={shown}
+            seat={seat}
+            showDelta={flashing && !ended}
+            showDiffs
+            showRiichiCancel={false}
+            onTap={noop}
+            onRiichiCancel={noop}
+            readOnly
+          />
+        ))}
+        <CenterPanel
+          state={shown}
+          gameNo={view.gameNo}
+          flashText={flashing && !ended && view.last ? view.last : undefined}
+          onTap={noop}
+          readOnly
+        />
+      </div>
+      <div className="status-line watch-status">
+        {warning ? (
+          <span className="watch-warn" role="status">
+            {warning}
+          </span>
+        ) : (
+          updatedAt !== null && <span>{timeLabel(updatedAt)} 更新</span>
+        )}
+        <button type="button" className="share-badge" onClick={() => choose(null)}>
           名前を選び直す
         </button>
-      </footer>
+      </div>
     </div>
   );
 }

@@ -8,21 +8,33 @@
         "owner": { ".validate": "newData.isString() && newData.val() === auth.uid" },
         "updatedAt": { ".validate": "newData.val() === now" },
         "view": {
-          ".validate": "newData.hasChildren(['v', 'round', 'honba', 'kyotaku', 'ended', 'last', 'seats'])",
-          "v": { ".validate": "newData.val() === 1" },
-          "round": { ".validate": "newData.isString() && newData.val().length <= 10" },
+          ".validate": "newData.hasChildren(['v', 'players', 'roundIndex', 'startDealer', 'gameNo', 'honba', 'kyotaku', 'ended', 'last', 'n', 'rules', 'seats'])",
+          "v": { ".validate": "newData.val() === 2" },
+          "players": { ".validate": "newData.val() === 3 || newData.val() === 4" },
+          "roundIndex": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 15" },
+          "startDealer": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3" },
+          "gameNo": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 999" },
           "honba": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" },
           "kyotaku": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999" },
           "ended": { ".validate": "newData.isBoolean()" },
           "last": { ".validate": "newData.isString() && newData.val().length <= 200" },
+          "n": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9999" },
+          "rules": {
+            ".validate": "newData.hasChildren(['startingPoints', 'returnPoints', 'uma'])",
+            "startingPoints": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10000000" },
+            "returnPoints": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10000000" },
+            "uma": {
+              "$i": { ".validate": "$i.matches(/^[0-3]$/) && newData.isNumber() && newData.val() >= -1000 && newData.val() <= 1000" }
+            },
+            "$other": { ".validate": false }
+          },
           "seats": {
             "$seat": {
-              ".validate": "$seat.matches(/^[0-3]$/) && newData.hasChildren(['name', 'wind', 'dealer', 'score', 'riichi'])",
+              ".validate": "$seat.matches(/^[0-3]$/) && newData.hasChildren(['name', 'score', 'riichi', 'delta'])",
               "name": { ".validate": "newData.isString() && newData.val().length <= 8" },
-              "wind": { ".validate": "newData.val() === '東' || newData.val() === '南' || newData.val() === '西' || newData.val() === '北'" },
-              "dealer": { ".validate": "newData.isBoolean()" },
               "score": { ".validate": "newData.isNumber() && newData.val() >= -10000000 && newData.val() <= 10000000" },
               "riichi": { ".validate": "newData.isBoolean()" },
+              "delta": { ".validate": "newData.isNumber() && newData.val() >= -10000000 && newData.val() <= 10000000" },
               "$other": { ".validate": false }
             }
           },

@@ -17,16 +17,21 @@ const ROOM = 'AAAAAAAAAAAAAAAAAAAAAA';
 let env: RulesTestEnvironment;
 
 const view = () => ({
-  v: 1,
-  round: '東1局',
+  v: 2,
+  players: 3,
+  roundIndex: 0,
+  startDealer: 0,
+  gameNo: 1,
   honba: 0,
   kyotaku: 0,
   ended: false,
   last: '',
+  n: 1,
+  rules: { startingPoints: 35000, returnPoints: 40000, uma: [15, 0, -15] },
   seats: {
-    '0': { name: 'あきら', wind: '東', dealer: true, score: 25000, riichi: false },
-    '1': { name: 'ぶん', wind: '南', dealer: false, score: 25000, riichi: false },
-    '2': { name: '', wind: '西', dealer: false, score: 25000, riichi: false },
+    '0': { name: 'あきら', score: 35000, riichi: false, delta: 0 },
+    '1': { name: 'ぶん', score: 35000, riichi: false, delta: 0 },
+    '2': { name: '', score: 35000, riichi: false, delta: 0 },
   },
 });
 const room = (owner: string, v: object = view()) => ({ owner, updatedAt: serverTimestamp(), view: v });
@@ -79,6 +84,18 @@ describe('作る・書く', () => {
     await assertFails(set(at('host'), room('host', { ...v, seats: { ...v.seats, '0': { ...v.seats['0'], name: 'あ'.repeat(9) } } })));
     await assertFails(set(at('host'), room('host', { ...v, seats: { ...v.seats, '4': v.seats['0'] } })));
     await assertFails(set(at('host'), room('host', { ...v, last: 'あ'.repeat(201) })));
+  });
+  it('新しい項目の範囲と形を確かめる', async () => {
+    const v = view();
+    await assertSucceeds(set(at('host'), room('host', v)));
+    await assertFails(set(at('host'), room('host', { ...v, v: 1 })));
+    await assertFails(set(at('host'), room('host', { ...v, players: 5 })));
+    await assertFails(set(at('host'), room('host', { ...v, roundIndex: 16 })));
+    await assertFails(set(at('host'), room('host', { ...v, n: 10000 })));
+    await assertFails(set(at('host'), room('host', { ...v, rules: { ...v.rules, uma: [15, 0, -15, 0, 0] } })));
+    await assertFails(set(at('host'), room('host', { ...v, rules: { ...v.rules, uma: [2000, 0, -2000] } })));
+    await assertFails(set(at('host'), room('host', { ...v, rules: { ...v.rules, extra: 1 } })));
+    await assertFails(set(at('host'), room('host', { ...v, seats: { ...v.seats, '0': { ...v.seats['0'], wind: '東' } } })));
   });
 });
 

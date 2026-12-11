@@ -162,7 +162,7 @@ export default function App() {
   const state = useMemo(() => (events ? replay(events) : null), [events]);
   const landscape = useOrientationGuard();
   const wakeLock = useWakeLock(state !== null && !state.ended);
-  const share = useShareHost(state, events);
+  const share = useShareHost(state, events, gameNumber(session, events?.[0]?.id));
   const {
     needRefresh: [needRefresh],
     updateServiceWorker,

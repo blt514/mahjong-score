@@ -1,56 +1,151 @@
 import { describe, expect, it } from 'vitest';
 import { makeEvent, type Seat } from './events';
-import { replay } from './game';
+import { dealerSeat, finalResult, pointDiffs, replay, roundLabel, seatWind, type GameState } from './game';
 import { DEFAULT_RULES, DEFAULT_SANMA_RULES } from './rules';
-import { newRoomId, othersFrom, parseShareView, parseWatchHash, ROOM_ID_PATTERN, shareView, watchUrl } from './share';
+import {
+  newRoomId,
+  parseShareView,
+  parseWatchHash,
+  ROOM_ID_PATTERN,
+  rotateState,
+  shareView,
+  shouldFlash,
+  toGameState,
+  VERSION_MISMATCH,
+  watchUrl,
+} from './share';
 
 const start4 = makeEvent({ type: 'start', rules: DEFAULT_RULES, names: ['あきら', 'ぶん', 'ちか', ''], dealerSeat: 1 });
+const sanma = (empty: Seat) =>
+  makeEvent({ type: 'start', rules: DEFAULT_SANMA_RULES, names: ['A', 'B', 'C', 'D'], dealerSeat: ((empty + 1) % 4) as Seat, emptySeat: empty });
 const riichi = (seat: Seat) => makeEvent({ type: 'riichi', seat });
+const ron = (loser: Seat, seat: Seat) => makeEvent({ type: 'win', winType: 'ron', winners: [{ seat, value: { kind: 'hanfu', han: 3, fu: 30 } }], loser });
 
-describe('見せる内容', () => {
-  it('4人：名前・自風・親・点数・立直と、局・本場・供託・直前の出来事', () => {
-    const s = replay([start4, riichi(2)])!;
-    const v = shareView(s, 'ちか リーチ');
-    expect(v.round).toBe('東1局');
-    expect(v.kyotaku).toBe(1);
-    expect(v.last).toBe('ちか リーチ');
-    expect(v.seats['1']).toEqual({ name: 'ぶん', wind: '東', dealer: true, score: 25000, riichi: false });
-    expect(v.seats['2']).toEqual({ name: 'ちか', wind: '南', dealer: false, score: 24000, riichi: true });
-    expect(v.seats['3']?.name).toBe('');
-    expect(Object.keys(v)).not.toContain('events');
+/** 卓の状態 → 部屋に置く値（JSON を通す） → 読む → 組み立て直す */
+const roundTrip = (s: GameState, n = 2, gameNo = 1) => {
+  const parsed = parseShareView(JSON.parse(JSON.stringify(shareView(s, '直前', n, gameNo))));
+  if (!parsed || parsed === VERSION_MISMATCH) throw new Error('読めない');
+  return { view: parsed, state: toGameState(parsed) };
+};
+
+/** 表示に使う値がそろっているか */
+const shown = (s: GameState) => ({
+  seats: s.seats,
+  scores: s.seats.map((x) => s.scores[x]),
+  names: s.seats.map((x) => s.names[x]),
+  dealer: dealerSeat(s),
+  winds: s.seats.map((x) => seatWind(s, x)),
+  round: roundLabel(s.roundIndex, s.seats.length),
+  honba: s.honba,
+  kyotaku: s.kyotaku,
+  riichi: s.riichi,
+  diffs: s.seats.map((x) => pointDiffs(s, x)),
+  result: s.ended ? finalResult(s) : null,
+});
+
+describe('卓の画面を組み立て直す', () => {
+  it('4人：点数・親・自風・局・立直・点差・直前の増減がそろう', () => {
+    const s = replay([start4, riichi(2), ron(0, 1)])!;
+    const r = roundTrip(s);
+    expect(shown(r.state)).toEqual(shown(s));
+    expect(r.state.lastDeltas).toEqual(s.lastDeltas);
+    expect(Object.keys(r.view)).not.toContain('events');
   });
 
-  it('三麻は空席を入れない', () => {
-    const s = replay([makeEvent({ type: 'start', rules: DEFAULT_SANMA_RULES, names: ['A', 'B', '', 'D'], dealerSeat: 0, emptySeat: 2 })])!;
-    const v = shareView(s, '');
-    expect(Object.keys(v.seats).sort()).toEqual(['0', '1', '3']);
-    expect(parseShareView(JSON.parse(JSON.stringify(v)))).toEqual(v);
+  it.each([0, 1, 3] as Seat[])('三麻（空席 %i）も同じ', (empty) => {
+    const s = replay([sanma(empty), riichi(((empty + 2) % 4) as Seat)])!;
+    expect(shown(roundTrip(s).state)).toEqual(shown(s));
   });
 
-  it('自分から見た、下家・対面・上家の順', () => {
-    const v = shareView(replay([start4])!, '');
-    expect(othersFrom(v, 2)).toEqual([3, 0, 1]);
+  it('終局：順位と最終の点がそろう', () => {
+    const s = replay([start4, makeEvent({ type: 'edit', scores: [40000, 30000, 20000, 10000], roundIndex: 7, honba: 0, kyotaku: 2 }), makeEvent({ type: 'draw', tenpai: [] })])!;
+    expect(s.ended).toBe(true);
+    expect(shown(roundTrip(s).state)).toEqual(shown(s));
+  });
+
+  it('卓が作った値は必ず読める（飛んでマイナス・延長戦の最後・供託が上限を超える）', () => {
+    const base = replay([start4])!;
+    const odd: GameState = { ...base, scores: [-12300, 60000, 30000, 22300], roundIndex: 12, kyotaku: 1500, honba: 20 };
+    const r = roundTrip(odd, 12000, 1200);
+    expect(r.view.kyotaku).toBe(999);
+    expect(r.view.n).toBe(9999);
+    expect(r.state.scores[0]).toBe(-12300);
+  });
+});
+
+describe('自分の席を下に回す', () => {
+  const check = (s: GameState, me: Seat) => {
+    const r = rotateState(s, me);
+    const to = (x: Seat) => ((x - me + 4) % 4) as Seat;
+    expect(r.names[0]).toBe(s.names[me]);
+    expect(r.seats.includes(0)).toBe(true);
+    expect(dealerSeat(r)).toBe(to(dealerSeat(s)));
+    for (const x of s.seats) {
+      expect(seatWind(r, to(x))).toBe(seatWind(s, x));
+      expect(pointDiffs(r, to(x))).toEqual(pointDiffs(s, x));
+    }
+    if (s.ended) {
+      const a = finalResult(s);
+      const b = finalResult(r);
+      expect(b.order).toEqual(a.order.map(to));
+      expect(s.seats.map((x) => b.points[to(x)])).toEqual(s.seats.map((x) => a.points[x]));
+    }
+  };
+
+  it('4人：どの席を選んでも、自風・親・点差が同じ', () => {
+    const s = replay([start4, riichi(2), ron(0, 1)])!;
+    ([0, 1, 2, 3] as Seat[]).forEach((me) => check(s, me));
+  });
+
+  it('三麻で空席の隣の人を選んでも同じ', () => {
+    const s = replay([sanma(2), ron(0, 3)])!;
+    check(s, 3);
+    check(s, 1);
+  });
+
+  it('同点がいる終局でも順位が変わらない', () => {
+    const s = replay([start4, makeEvent({ type: 'edit', scores: [30000, 30000, 20000, 20000], roundIndex: 7, honba: 0, kyotaku: 0 }), makeEvent({ type: 'draw', tenpai: [] })])!;
+    ([1, 2, 3] as Seat[]).forEach((me) => check(s, me));
   });
 });
 
 describe('読んだ値の検証', () => {
-  const good = () => JSON.parse(JSON.stringify(shareView(replay([start4])!, '対局開始')));
+  const good = () => JSON.parse(JSON.stringify(shareView(replay([start4])!, '対局開始', 1, 1)));
 
   it('正しい値は読める', () => {
     expect(parseShareView(good())).not.toBeNull();
   });
 
+  it('Firebase が配列にして返した席・ウマも読める', () => {
+    const x = good();
+    const arr = [x.seats['0'], x.seats['1'], x.seats['2'], x.seats['3']];
+    const p = parseShareView({ ...x, seats: arr, rules: { ...x.rules, uma: { 0: 20, 1: 10, 2: -10, 3: -20 } } });
+    expect(p).not.toBeNull();
+    const s = JSON.parse(JSON.stringify(shareView(replay([sanma(2)])!, '', 1, 1)));
+    expect(parseShareView({ ...s, seats: [s.seats['0'], s.seats['1'], null, s.seats['3']] })).not.toBeNull();
+  });
+
+  it('版が違えば「読み込み直し」の印', () => {
+    expect(parseShareView({ ...good(), v: 1 })).toBe(VERSION_MISMATCH);
+  });
+
   it.each([
-    ['版が違う', (x: any) => (x.v = 2)],
     ['名前が長すぎる', (x: any) => (x.seats['0'].name = 'あ'.repeat(9))],
     ['名前が数値', (x: any) => (x.seats['0'].name = 5)],
-    ['席が5つ', (x: any) => (x.seats['4'] = x.seats['0'])],
-    ['席が2つ', (x: any) => delete x.seats['0'] && delete x.seats['1']],
+    ['席が人数より少ない', (x: any) => delete x.seats['0']],
+    ['人数が5', (x: any) => (x.players = 5)],
+    ['起家が空席', (x: any) => ((x.players = 3), delete x.seats['1'], (x.rules.uma = [15, 0, -15]))],
+    ['ウマの数が人数と違う', (x: any) => (x.rules.uma = [20, -20])],
+    ['ウマが小数', (x: any) => (x.rules.uma = [20.5, 10, -10, -20.5])],
     ['点数が小数', (x: any) => (x.seats['0'].score = 1.5)],
     ['点数が巨大', (x: any) => (x.seats['0'].score = 1e300)],
-    ['風が不明', (x: any) => (x.seats['0'].wind = '<b>')],
+    ['増減がない', (x: any) => delete x.seats['0'].delta],
+    ['局の番号が範囲外', (x: any) => (x.roundIndex = 16)],
+    ['起家が範囲外', (x: any) => (x.startDealer = 4)],
+    ['第0回', (x: any) => (x.gameNo = 0)],
+    ['出来事の数が負', (x: any) => (x.n = -1)],
+    ['持ち点が0', (x: any) => (x.rules.startingPoints = 0)],
     ['直前の出来事が長すぎる', (x: any) => (x.last = 'あ'.repeat(201))],
-    ['本場が負の数', (x: any) => (x.honba = -1)],
     ['終局が文字列', (x: any) => (x.ended = 'yes')],
   ])('%s は断る', (_l, patch) => {
     const x = good();
@@ -58,17 +153,19 @@ describe('読んだ値の検証', () => {
     expect(parseShareView(x)).toBeNull();
   });
 
-  it('Firebase が配列にして返した席も読める（空席は null）', () => {
-    const x = good();
-    const arr = [x.seats['0'], x.seats['1'], null, x.seats['3']];
-    expect(parseShareView({ ...x, seats: arr })?.seats).toEqual({ '0': x.seats['0'], '1': x.seats['1'], '3': x.seats['3'] });
-    expect(parseShareView({ ...x, seats: [...arr, x.seats['0']] })).toBeNull();
-  });
-
   it('値でないものは断る', () => {
     expect(parseShareView(null)).toBeNull();
     expect(parseShareView('x')).toBeNull();
     expect(parseShareView([])).toBeNull();
+  });
+});
+
+describe('光らせる判定', () => {
+  it('新しい入力（出来事の数が増えた）のときだけ光る', () => {
+    expect(shouldFlash(null, 5)).toBe(false); // 初めて読んだ
+    expect(shouldFlash(5, 5)).toBe(false); // 同じ値の再送
+    expect(shouldFlash(5, 4)).toBe(false); // 取り消し
+    expect(shouldFlash(5, 6)).toBe(true);
   });
 });
 
@@ -95,3 +192,4 @@ describe('部屋番号とURL', () => {
     expect(watchUrl('https://x.test/app/#old', 'A'.repeat(22))).toBe(`https://x.test/app/#watch=${'A'.repeat(22)}`);
   });
 });
+

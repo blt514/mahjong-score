@@ -48,7 +48,7 @@ export type ShareStatus = 'off' | 'sending' | 'sent' | 'error';
  * 卓のスマホ：共有中なら、点数が動くたびに部屋を書き換える（続けて動いたときは0.3秒まとめる）。
  * アプリを開き直しても、共有中なら続ける。
  */
-export function useShareHost(state: GameState | null, events: GameEvent[] | null) {
+export function useShareHost(state: GameState | null, events: GameEvent[] | null, gameNo: number) {
   const [memo, setMemo] = useState<ShareMemo>(loadMemo);
   const [status, setStatus] = useState<ShareStatus>(memo.roomId ? 'sending' : 'off');
   const [notice, setNotice] = useState<string | undefined>();
@@ -61,8 +61,19 @@ export function useShareHost(state: GameState | null, events: GameEvent[] | null
   };
 
   const roomId = memo.roomId;
-  const view = useMemo(() => (roomId && state && events ? shareView(state, lastText(events)) : null), [roomId, state, events]);
+  const view = useMemo(
+    () => (roomId && state && events ? shareView(state, lastText(events), events.length, gameNo) : null),
+    [roomId, state, events, gameNo],
+  );
   const viewKey = view ? JSON.stringify(view) : '';
+
+  // 点数が変わらなくても1分ごとに書き直す（参加者の画面で「少し前の点数です」が出ないように。出来事の数は同じなので光らない）
+  const [beat, setBeat] = useState(0);
+  useEffect(() => {
+    if (!roomId) return;
+    const t = window.setInterval(() => setBeat((b) => b + 1), 60_000);
+    return () => window.clearInterval(t);
+  }, [roomId]);
 
   useEffect(() => {
     if (!roomId || !view) return;
@@ -92,8 +103,8 @@ export function useShareHost(state: GameState | null, events: GameEvent[] | null
       cancelled = true;
       window.clearTimeout(timer);
     };
-    // view の中身が変わったときだけ書く
-  }, [roomId, viewKey]);
+    // view の中身が変わったときと、1分ごとに書く
+  }, [roomId, viewKey, beat]);
 
   /** 消し忘れた自分の部屋を消す（消せたものは覚えておく一覧から外す） */
   const cleanup = async (keep: string | null) => {
