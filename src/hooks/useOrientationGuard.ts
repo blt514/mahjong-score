@@ -1,15 +1,24 @@
 import { useEffect, useState } from 'react';
 
-/** スマホが横向きになっているか（縦向きに固定できない iOS 向けの案内に使う） */
-const QUERY = '(orientation: landscape) and (max-height: 600px)';
-
-export function useOrientationGuard(): boolean {
-  const [landscape, setLandscape] = useState(() => window.matchMedia(QUERY).matches);
+/** メディアクエリに合っているか。変わったら描き直す */
+export function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
   useEffect(() => {
-    const mq = window.matchMedia(QUERY);
-    const onChange = () => setLandscape(mq.matches);
+    const mq = window.matchMedia(query);
+    const onChange = () => setMatches(mq.matches);
+    onChange();
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
-  }, []);
-  return landscape;
+  }, [query]);
+  return matches;
+}
+
+/** スマホが横向きになっているか（縦向きに固定できない iOS 向けの案内に使う） */
+export function useOrientationGuard(): boolean {
+  return useMediaQuery('(orientation: landscape) and (max-height: 600px)');
+}
+
+/** 画面が縦長か */
+export function usePortraitViewport(): boolean {
+  return useMediaQuery('(orientation: portrait)');
 }

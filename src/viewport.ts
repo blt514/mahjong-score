@@ -9,6 +9,16 @@ export function isStandalone(): boolean {
   return nav.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
 }
 
+/** iPhone・iPad か（iPadOS は Mac として名乗るので、タッチ点の数で見分ける） */
+export function isIOS(ua: string = navigator.userAgent, platform: string = navigator.platform, touchPoints: number = navigator.maxTouchPoints): boolean {
+  return /iPhone|iPad|iPod/.test(ua) || (platform === 'MacIntel' && touchPoints > 1);
+}
+
+/** iPhone 向けの高さの補正を使うか（Android では画面の高さにナビゲーションの分まで入り、下がはみ出すため使わない） */
+function wantsIosFix(): boolean {
+  return isStandalone() && isIOS();
+}
+
 /** 指定した CSS の高さを持つ見えない要素を置いて、実際の高さ（px）を測る */
 function probeHeight(css: string): number {
   const el = document.createElement('div');
@@ -24,9 +34,9 @@ function isPortraitFullWidth(): boolean {
   return window.innerHeight > window.innerWidth && Math.abs(window.innerWidth - screen.width) <= 1;
 }
 
-/** ホーム画面アプリのときに使う高さ（px）。それ以外は null */
+/** iPhone・iPad のホーム画面アプリのときに使う高さ（px）。それ以外は null */
 export function computeAppHeight(): number | null {
-  if (!isStandalone()) return null;
+  if (!wantsIosFix()) return null;
   const candidates = [window.innerHeight, probeHeight('100lvh'), probeHeight('100vh')];
   if (isPortraitFullWidth()) candidates.push(screen.height);
   const h = Math.max(...candidates.filter((n) => Number.isFinite(n) && n > 0));
@@ -35,6 +45,7 @@ export function computeAppHeight(): number | null {
 
 function apply() {
   const h = computeAppHeight();
+  document.documentElement.classList.toggle('ios-app', wantsIosFix());
   const root = document.documentElement.style;
   if (h) root.setProperty('--app-h', `${h}px`);
   else root.removeProperty('--app-h');
@@ -58,6 +69,7 @@ export function viewportReport(): string {
   const appH = getComputedStyle(document.documentElement).getPropertyValue('--app-h').trim() || '（なし）';
   return [
     `ホーム画面アプリ: ${isStandalone() ? 'はい' : 'いいえ'}`,
+    `iOS: ${isIOS() ? 'はい' : 'いいえ'}`,
     `innerWidth×innerHeight: ${window.innerWidth}×${window.innerHeight}`,
     `screen: ${screen.width}×${screen.height}`,
     `100vh: ${probeHeight('100vh')} / 100lvh: ${probeHeight('100lvh')} / 100dvh: ${probeHeight('100dvh')} / 100%: ${probeHeight('100%')}`,

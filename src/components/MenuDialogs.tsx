@@ -54,9 +54,15 @@ export function CenterMenu({
   sharing,
   onClose,
   ended,
+  landscape,
+  onToggleOrientation,
 }: {
   deg: number;
   canUndo: boolean;
+  /** 今、横長の画面か */
+  landscape: boolean;
+  /** 縦長・横長の画面を切り替える */
+  onToggleOrientation: () => void;
   onDraw: () => void;
   onEdit: () => void;
   onUndo: () => void;
@@ -88,6 +94,9 @@ export function CenterMenu({
             {sharing ? '共有中（QR を出す）' : 'みんなのスマホで見る'}
           </button>
         )}
+        <button type="button" className="btn big" onClick={onToggleOrientation}>
+          {landscape ? '縦向きの画面にする' : '横向きの画面にする'}
+        </button>
       </div>
     </Dialog>
   );

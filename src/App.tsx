@@ -11,7 +11,7 @@ import { SHARING_AVAILABLE } from './sharing/client';
 import { useShareHost } from './sharing/useShareHost';
 import { ParticipantsDialog } from './components/ParticipantsDialog';
 import { SessionSummary } from './components/SessionSummary';
-import { seatRotation } from './components/Rotated';
+import { Rotated, seatRotation } from './components/Rotated';
 import { Seat } from './components/Seat';
 import { SettingsDialog } from './components/SettingsDialog';
 import { SetupScreen } from './components/SetupScreen';
@@ -29,7 +29,7 @@ import {
   type Session,
 } from './domain/session';
 import type { WinType } from './domain/score';
-import { useOrientationGuard } from './hooks/useOrientationGuard';
+import { useOrientationGuard, usePortraitViewport } from './hooks/useOrientationGuard';
 import { useWakeLock } from './hooks/useWakeLock';
 import {
   clearGame,
@@ -162,6 +162,7 @@ export default function App() {
 
   const state = useMemo(() => (events ? replay(events) : null), [events]);
   const landscape = useOrientationGuard();
+  const portraitViewport = usePortraitViewport();
   const wakeLock = useWakeLock(state !== null && !state.ended);
   const share = useShareHost(state, events, gameNumber(session, events?.[0]?.id));
   const {
@@ -373,13 +374,24 @@ export default function App() {
       </div>
     );
 
-  if (landscape) {
+  /** 対局画面を横長で出すか（記録する人が手に持って使うとき） */
+  const landscapeLayout = prefs.tableOrientation === 'landscape';
+  const inGame = view === 'game' && events !== null && state !== null;
+  const setTableOrientation = (o: Prefs['tableOrientation']) => changePrefs({ ...prefs, tableOrientation: o });
+
+  // 横長の対局画面は、スマホを横にしても使える。それ以外の画面は縦向きだけ
+  if (landscape && !(inGame && landscapeLayout)) {
     return (
       <div className="rotate-notice">
         <span className="rotate-icon" aria-hidden="true">
           ⟲
         </span>
         スマホを縦に戻してください
+        {inGame && (
+          <button type="button" className="btn primary" onClick={() => setTableOrientation('landscape')}>
+            横向きの画面にする
+          </button>
+        )}
       </div>
     );
   }
@@ -443,11 +455,16 @@ export default function App() {
     );
   }
 
-  const playerMode = prefs.dialogOrientation === 'player';
+  // 横長の画面で、スマホの画面が縦長のまま（自動回転がオフ・まだ回していない）なら、画面全体を -90 度回して描く
+  const screenDeg = landscapeLayout && portraitViewport ? -90 : 0;
+  // 横長の画面では、入力画面は全部、画面と同じ向きで開く（各席の人の向きにはしない）
+  const playerMode = prefs.dialogOrientation === 'player' && !landscapeLayout;
   /** 区画からの操作の向き */
-  const seatDeg = (seat: SeatNo) => (playerMode ? seatRotation(seat) : 0);
+  const seatDeg = (seat: SeatNo) => (landscapeLayout ? screenDeg : playerMode ? seatRotation(seat) : 0);
   /** 中央からの操作の向き */
-  const centerDeg = (deg: number) => (playerMode ? deg : 0);
+  const centerDeg = (deg: number) => (landscapeLayout ? screenDeg : playerMode ? deg : 0);
+  /** 開いている入力画面の向き。横長の画面では、開いた後にスマホを回しても、いまの画面の向きに合わせる */
+  const dlgDeg = (deg: number) => (landscapeLayout ? screenDeg : deg);
   const canUndo = events.length > 1;
   const lastEvent = events[events.length - 1];
   const showDeltas = flashId !== null && flashId === lastEvent.id;
@@ -456,8 +473,8 @@ export default function App() {
   const gameNo = gameNumber(session, events[0]?.id);
   const recordedCount = (session?.games.filter((g) => g.id !== events[0]?.id).length ?? 0) + (state.ended ? 1 : 0);
 
-  return (
-    <div className="app">
+  const screen = (
+    <>
       {banner(false)}
       <div className="table">
         {SEATS.map((seat) => (
@@ -470,6 +487,7 @@ export default function App() {
             showRiichiCancel={riichiCancelSeat === seat}
             onTap={() => (state.ended ? setModal({ kind: 'result', deg: centerDeg(seatRotation(seat)) }) : setModal({ kind: 'seatMenu', seat }))}
             onRiichiCancel={undo}
+            upright={landscapeLayout}
             onLongPress={() => {
               if (state.ended) setModal({ kind: 'result', deg: centerDeg(seatRotation(seat)) });
               else if (canRiichi(state, seat)) {
@@ -489,13 +507,27 @@ export default function App() {
       {(saveFailed || wakeLock === 'failed' || wakeLock === 'unsupported' || share.roomId) && (
         <div className="status-line">
           {share.roomId && (
-            <button type="button" className={`share-badge ${share.status === 'error' || share.notice ? 'warn' : ''}`} onClick={() => setModal({ kind: 'share', deg: 0 })}>
+            <button type="button" className={`share-badge ${share.status === 'error' || share.notice ? 'warn' : ''}`} onClick={() => setModal({ kind: 'share', deg: centerDeg(0) })}>
               {share.notice ? '共有中・QR が変わりました' : share.status === 'error' ? '共有中・送れていません' : '共有中'}
             </button>
           )}
           {saveFailed && <span className="save-failed">⚠ 保存できませんでした</span>}
           {wakeLock !== 'active' && wakeLock !== 'idle' && <span>画面の自動消灯を止められません</span>}
         </div>
+      )}
+    </>
+  );
+
+  return (
+    <div className={landscapeLayout ? 'app landscape' : 'app'}>
+      {landscapeLayout ? (
+        <div className="app-frame">
+          <Rotated deg={screenDeg}>
+            <div className="app-inner">{screen}</div>
+          </Rotated>
+        </div>
+      ) : (
+        screen
       )}
 
       {modal.kind === 'seatMenu' && (
@@ -525,7 +557,7 @@ export default function App() {
       )}
       {modal.kind === 'centerMenu' && (
         <CenterMenu
-          deg={modal.deg}
+          deg={dlgDeg(modal.deg)}
           ended={state.ended}
           canUndo={canUndo}
           onDraw={() => setModal({ kind: 'draw', deg: modal.deg })}
@@ -534,12 +566,17 @@ export default function App() {
           onSettings={() => setModal({ kind: 'settings', deg: modal.deg })}
           onShare={SHARING_AVAILABLE ? () => setModal({ kind: 'share', deg: modal.deg }) : undefined}
           sharing={share.roomId !== null}
+          landscape={landscapeLayout}
+          onToggleOrientation={() => {
+            setTableOrientation(landscapeLayout ? 'portrait' : 'landscape');
+            close();
+          }}
           onClose={close}
         />
       )}
       {modal.kind === 'share' && (
         <ShareDialog
-          deg={modal.deg}
+          deg={dlgDeg(modal.deg)}
           roomId={share.roomId}
           status={share.status}
           notice={share.notice}
@@ -555,15 +592,15 @@ export default function App() {
         />
       )}
       {modal.kind === 'draw' && (
-        <DrawDialog state={state} deg={modal.deg} perspective={seatForDeg(modal.deg)} onConfirm={dispatch} onClose={close} />
+        <DrawDialog state={state} deg={dlgDeg(modal.deg)} perspective={seatForDeg(modal.deg)} onConfirm={dispatch} onClose={close} />
       )}
       {modal.kind === 'edit' && (
-        <ManualEditDialog state={state} deg={modal.deg} perspective={seatForDeg(modal.deg)} onConfirm={dispatch} onClose={close} />
+        <ManualEditDialog state={state} deg={dlgDeg(modal.deg)} perspective={seatForDeg(modal.deg)} onConfirm={dispatch} onClose={close} />
       )}
-      {modal.kind === 'undo' && <UndoDialog deg={modal.deg} description={undoDescription} onConfirm={undo} onClose={close} />}
+      {modal.kind === 'undo' && <UndoDialog deg={dlgDeg(modal.deg)} description={undoDescription} onConfirm={undo} onClose={close} />}
       {modal.kind === 'settings' && (
         <SettingsDialog
-          deg={modal.deg}
+          deg={dlgDeg(modal.deg)}
           prefs={prefs}
           events={events}
           onChangePrefs={changePrefs}
@@ -580,13 +617,13 @@ export default function App() {
         />
       )}
       {modal.kind === 'endSession' && (
-        <EndSessionDialog deg={modal.deg} state={state} recordedCount={recordedCount} onEnd={endSession} onClose={close} />
+        <EndSessionDialog deg={dlgDeg(modal.deg)} state={state} recordedCount={recordedCount} onEnd={endSession} onClose={close} />
       )}
-      {modal.kind === 'participants' && participantsDialog(modal.deg)}
+      {modal.kind === 'participants' && participantsDialog(dlgDeg(modal.deg))}
       {modal.kind === 'result' && (
         <ResultDialog
           state={state}
-          deg={modal.deg}
+          deg={dlgDeg(modal.deg)}
           gameNo={gameNo}
           canUndo={canUndo}
           nextInfo={planNext(state, lastSetup, participants).text}

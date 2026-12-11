@@ -23,6 +23,8 @@ export interface SavedGame {
 
 export type InputMode = 'hanfu' | 'points' | 'both';
 export type DialogOrientation = 'player' | 'fixed';
+/** 対局画面の向き（縦長・横長） */
+export type TableOrientation = 'portrait' | 'landscape';
 
 /** 表示の設定（対局とは別に保存する） */
 export interface Prefs {
@@ -32,9 +34,11 @@ export interface Prefs {
   dateDisplay: DateDisplay;
   /** 対局中に、他家との点数差を出すか */
   showDiffs: boolean;
+  /** 対局画面の向き。横長は、記録する人が手に持って使うとき */
+  tableOrientation: TableOrientation;
 }
 
-export const DEFAULT_PREFS: Prefs = { inputMode: 'both', dialogOrientation: 'player', dateDisplay: 'datetime', showDiffs: true };
+export const DEFAULT_PREFS: Prefs = { inputMode: 'both', dialogOrientation: 'player', dateDisplay: 'datetime', showDiffs: true, tableOrientation: 'portrait' };
 
 /** 前回の開始設定 */
 export interface LastSetup {
@@ -182,6 +186,7 @@ export function loadPrefs(store: KeyValueStore | null = defaultStore()): Prefs {
     dialogOrientation: p.dialogOrientation === 'fixed' ? 'fixed' : DEFAULT_PREFS.dialogOrientation,
     dateDisplay: p.dateDisplay === 'date' || p.dateDisplay === 'none' ? p.dateDisplay : DEFAULT_PREFS.dateDisplay,
     showDiffs: p.showDiffs !== false,
+    tableOrientation: p.tableOrientation === 'landscape' ? 'landscape' : 'portrait',
   };
 }
 

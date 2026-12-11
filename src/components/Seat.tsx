@@ -17,6 +17,7 @@ export function Seat({
   onRiichiCancel,
   onLongPress,
   readOnly = false,
+  upright = false,
 }: {
   state: GameState;
   seat: SeatNo;
@@ -30,13 +31,16 @@ export function Seat({
   onLongPress?: () => void;
   /** 見るだけ（参加者のスマホ）。押せる部品にしない */
   readOnly?: boolean;
+  /** 席の向きに回さず、正面向きで出す（横長の画面） */
+  upright?: boolean;
 }) {
+  const deg = upright ? 0 : seatRotation(seat);
   // 見るだけの席では長押しを受けない（フックは毎回同じ順で呼ぶ）
   const press = useLongPress(readOnly ? undefined : onLongPress);
   if (!isActive(state, seat)) {
     return (
       <div className={`seat-area ${POS[seat]}`}>
-        <Rotated deg={seatRotation(seat)}>
+        <Rotated deg={deg}>
           <div className="seat empty" aria-label="空席">
             <span className="empty-label">空席</span>
           </div>
@@ -122,7 +126,7 @@ export function Seat({
 
   return (
     <div className={`seat-area ${POS[seat]}`}>
-      <Rotated deg={seatRotation(seat)} className="seat-rot">
+      <Rotated deg={deg} className="seat-rot">
         {readOnly ? (
           <div className={seatClass} role="group" aria-label={seatLabel}>
             {inner}

@@ -79,7 +79,17 @@ describe('保存と読み込み', () => {
   it('表示設定はおかしな値なら初期値に戻す', () => {
     const store = new MemoryStore();
     store.setItem('mjsk.prefs', '{"inputMode":"xx","dialogOrientation":"fixed"}');
-    expect(loadPrefs(store)).toEqual({ inputMode: 'both', dialogOrientation: 'fixed', dateDisplay: 'datetime', showDiffs: true });
+    expect(loadPrefs(store)).toEqual({ inputMode: 'both', dialogOrientation: 'fixed', dateDisplay: 'datetime', showDiffs: true, tableOrientation: 'portrait' });
+  });
+
+  it('対局画面の向きは、古い設定（項目なし）やおかしな値では縦長、landscape のときだけ横長', () => {
+    const store = new MemoryStore();
+    store.setItem('mjsk.prefs', '{"inputMode":"both"}');
+    expect(loadPrefs(store).tableOrientation).toBe('portrait');
+    store.setItem('mjsk.prefs', '{"tableOrientation":"sideways"}');
+    expect(loadPrefs(store).tableOrientation).toBe('portrait');
+    store.setItem('mjsk.prefs', '{"tableOrientation":"landscape"}');
+    expect(loadPrefs(store).tableOrientation).toBe('landscape');
   });
 
   it('点数差の表示は、古い設定（項目なし）ではオン、false のときだけオフ', () => {

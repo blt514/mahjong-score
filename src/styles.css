@@ -29,13 +29,12 @@
   font-family: system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif;
 }
 
-/* ホーム画面アプリでは、height:100% や inset:0 がステータスバーの分だけ短くなるため、画面の高さを直接使う */
-@media (display-mode: standalone) {
-  :root {
-    --app-h: 100vh;
-    --app-h: 100lvh;
-    --blur-gap: 40px;
-  }
+/* iPhone・iPad のホーム画面アプリでは、height:100% や inset:0 がステータスバーの分だけ短くなるため、画面の高さを直接使う。
+   Android では画面の高さにナビゲーションの分まで入って下がはみ出すので、iOS のときだけにする（ios-app は viewport.ts が付ける） */
+:root.ios-app {
+  --app-h: 100vh;
+  --app-h: 100lvh;
+  --blur-gap: 40px;
 }
 
 * {
@@ -175,6 +174,51 @@ h3 {
   padding: calc(var(--sat) + var(--blur-gap)) var(--sar) var(--sab) var(--sal);
   display: flex;
   flex-direction: column;
+}
+
+/* 横長の対局画面。画面が縦長のときは、この枠の中で -90 度回して描く */
+.app-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+}
+.app-inner {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.app.landscape .table {
+  grid-template-columns: 30% 1fr 30%;
+  grid-template-rows: 28% 1fr 28%;
+}
+/* 横長の画面の左右の席は、回さないので幅が狭い。点数と左右の差が収まるよう、席の幅（cqw）でも文字を抑える */
+.app.landscape .score {
+  font-size: min(11vmin, 40cqh, 14cqw);
+}
+.app.landscape .diff {
+  font-size: clamp(11px, min(5vmin, 17cqh, 7cqw), 22px);
+}
+.app.landscape .delta {
+  font-size: min(6vmin, 20cqh, 7cqw);
+  padding: 0.6vmin 1vmin;
+}
+.app.landscape .seat-side.kami {
+  padding-right: 1vmin;
+}
+.app.landscape .seat-side.shimo {
+  padding-left: 1vmin;
+}
+.app.landscape .stick {
+  width: min(22vmin, 24cqw);
+}
+/* リーチ取消のボタンは、点数に重ならないよう席の左上に置く */
+.app.landscape .riichi-cancel {
+  top: 6px;
+  left: 6px;
+  transform: none;
+  font-size: 13px;
 }
 
 .table {
@@ -1314,8 +1358,15 @@ h3 {
   .btn.big.draw {
     min-height: 64px;
   }
+  /* 横長のメニューは2列にして、スクロールなしで全部のボタンを出す。流局だけは1行を使う */
   .menu-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     gap: 8px;
+    max-width: 640px;
+  }
+  .menu-list .btn.big.draw {
+    grid-column: 1 / -1;
   }
   .seat-menu-list {
     gap: 8px;
