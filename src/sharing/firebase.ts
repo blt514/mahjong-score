@@ -5,6 +5,7 @@ import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
 import {
   connectDatabaseEmulator,
+  forceWebSockets,
   getDatabase,
   onValue,
   ref,
@@ -26,6 +27,8 @@ let userPromise: Promise<User> | null = null;
 
 function init(): { app: FirebaseApp; db: Database } {
   if (app && db) return { app, db };
+  // 予備のつなぎ方（ロングポーリング）は外のスクリプトを読み込むため、CSP（script-src 'self'）で止まる。WebSocket だけを使う
+  forceWebSockets();
   if (EMULATOR) {
     app = initializeApp({
       apiKey: 'demo-key',

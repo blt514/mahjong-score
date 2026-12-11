@@ -11,4 +11,10 @@ export interface FirebaseSettings {
   appId: string;
 }
 
-export const FIREBASE_CONFIG: FirebaseSettings | null = null;
+export const FIREBASE_CONFIG: FirebaseSettings | null = {
+  apiKey: 'AIzaSyCk-CFqE2NQXowZLw_ZsH260yCGtFksi8A',
+  authDomain: 'mahjong-score-3b091.firebaseapp.com',
+  databaseURL: 'https://mahjong-score-3b091-default-rtdb.asia-southeast1.firebasedatabase.app',
+  projectId: 'mahjong-score-3b091',
+  appId: '1:693823630844:web:d722dc138740e7d6f25679',
+};

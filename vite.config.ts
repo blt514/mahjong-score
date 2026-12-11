@@ -13,7 +13,16 @@ const base = process.env.BASE_PATH ?? '/';
 const firebaseHosts = (() => {
   if (!FIREBASE_CONFIG) return [];
   const host = new URL(FIREBASE_CONFIG.databaseURL).host;
-  return [`https://${host}`, `wss://${host}`, 'https://identitytoolkit.googleapis.com', 'https://securetoken.googleapis.com'];
+  // データベースは、つないだあと同じ地域の別のサーバー（s-gke-….asia-southeast1.firebasedatabase.app など）へ移ることがあるので、地域のドメインごと許す
+  const region = host.split('.').slice(1).join('.');
+  return [
+    `https://${host}`,
+    `wss://${host}`,
+    `https://*.${region}`,
+    `wss://*.${region}`,
+    'https://identitytoolkit.googleapis.com',
+    'https://securetoken.googleapis.com',
+  ];
 })();
 
 /**
