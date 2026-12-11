@@ -1,4 +1,4 @@
-import type { Rules } from './rules';
+import { LATEST_NO_HUNDRED_TABLE, type NoHundredTable, type Rules } from './rules';
 
 export type WinType = 'ron' | 'tsumo';
 
@@ -64,7 +64,7 @@ export function basePoints(value: HandValue, rules: Pick<Rules, 'kiriageMangan'>
 }
 
 /** 支払いの計算に使うルール（人数と三麻のツモは省略時4人打ち） */
-export type PaymentRules = Pick<Rules, 'kiriageMangan'> & Partial<Pick<Rules, 'players' | 'sanmaTsumo' | 'noHundred'>>;
+export type PaymentRules = Pick<Rules, 'kiriageMangan'> & Partial<Pick<Rules, 'players' | 'sanmaTsumo' | 'noHundred' | 'noHundredTable'>>;
 
 /** 三麻の100点棒なし（翻だけで決まる点数表）を使うか */
 export const isNoHundred = (rules: Partial<Pick<Rules, 'players' | 'noHundred'>>) => rules.players === 3 && rules.noHundred === true;
@@ -75,7 +75,7 @@ export const isNoHundred = (rules: Partial<Pick<Rules, 'players' | 'noHundred'>>
  */
 const NO_HUNDRED_TABLE: readonly (readonly [number, number, number, number, number])[] = [
   [2000, 1000, 1000, 1000, 1000],
-  [4000, 2000, 3000, 1000, 2000],
+  [4000, 2000, 2000, 1000, 1000],
   [6000, 3000, 4000, 1000, 3000],
   [12000, 6000, 8000, 3000, 5000],
   [18000, 9000, 12000, 4000, 8000],
@@ -100,9 +100,13 @@ function noHundredRow(value: HandValue): { row: number; mult: number } {
   return { row: Math.max(0, han - 1), mult: 1 };
 }
 
-function noHundredPayment(value: HandValue, winType: WinType, isDealer: boolean): Payment {
+/** 点数表の版1（2翻の子がロン3000・ツモ1000/2000）。版の書いていない今までの対局で使う */
+const NO_HUNDRED_TABLE_V1_ROW2 = [4000, 2000, 3000, 1000, 2000] as const;
+
+function noHundredPayment(value: HandValue, winType: WinType, isDealer: boolean, table: NoHundredTable): Payment {
   const { row, mult } = noHundredRow(value);
-  const [dealerRon, dealerTsumo, childRon, childTsumoChild, childTsumoDealer] = NO_HUNDRED_TABLE[row].map((n) => n * mult);
+  const line = table === 1 && row === 1 ? NO_HUNDRED_TABLE_V1_ROW2 : NO_HUNDRED_TABLE[row];
+  const [dealerRon, dealerTsumo, childRon, childTsumoChild, childTsumoDealer] = line.map((n) => n * mult);
   if (winType === 'ron') return { type: 'ron', amount: isDealer ? dealerRon : childRon };
   if (isDealer) return { type: 'tsumoDealer', each: dealerTsumo };
   return { type: 'tsumoNonDealer', fromNonDealer: childTsumoChild, fromDealer: childTsumoDealer };
@@ -113,7 +117,7 @@ function noHundredPayment(value: HandValue, winType: WinType, isDealer: boolean)
  * 三麻のツモ損なし（折半）では、いない北家の分を残りの2人で折半して上乗せする（100点単位で切り上げ）。
  */
 export function payment(value: HandValue, winType: WinType, isDealer: boolean, rules: PaymentRules): Payment {
-  if (isNoHundred(rules)) return noHundredPayment(value, winType, isDealer);
+  if (isNoHundred(rules)) return noHundredPayment(value, winType, isDealer, rules.noHundredTable ?? LATEST_NO_HUNDRED_TABLE);
   const b = basePoints(value, rules);
   if (winType === 'ron') return { type: 'ron', amount: ceil100(b * (isDealer ? 6 : 4)) };
   const split = rules.players === 3 && rules.sanmaTsumo === 'split';
@@ -125,6 +129,20 @@ export function payment(value: HandValue, winType: WinType, isDealer: boolean, r
   const fromDealer = ceil100(b * 2);
   const extra = split ? ceil100(fromNonDealer / 2) : 0;
   return { type: 'tsumoNonDealer', fromNonDealer: fromNonDealer + extra, fromDealer: fromDealer + extra };
+}
+
+/** 満貫以上の段階（ボタンの色分けに使う）。満貫・跳満／倍満・三倍満／役満以上。満貫未満は null */
+export type LimitTier = 'mangan' | 'baiman' | 'yakuman';
+
+export function limitTier(v: HandValue): LimitTier | null {
+  if (v.kind === 'limit') {
+    if (v.limit === 'yakuman') return 'yakuman';
+    return v.limit === 'baiman' || v.limit === 'sanbaiman' ? 'baiman' : 'mangan';
+  }
+  if (v.han >= 13) return 'yakuman';
+  if (v.han >= 8) return 'baiman';
+  if (v.han >= 5) return 'mangan';
+  return null;
 }
 
 /** 支払いの合計（和了者が受け取る素点） */
@@ -147,7 +165,8 @@ export function paymentLabel(p: Payment): string {
     case 'tsumoDealer':
       return `${p.each}オール`;
     case 'tsumoNonDealer':
-      return `${p.fromNonDealer}/${p.fromDealer}`;
+      // 子と親の払う額が同じ（100点棒なしの1翻・2翻）は「1000オール」
+      return p.fromNonDealer === p.fromDealer ? `${p.fromNonDealer}オール` : `${p.fromNonDealer}/${p.fromDealer}`;
   }
 }
 

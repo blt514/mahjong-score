@@ -19,6 +19,7 @@ import { WinDialog } from './components/WinDialog';
 import { makeEvent, SEATS, type GameEvent, type NewEvent, type Seat as SeatNo } from './domain/events';
 import { canRiichi, describeEvent, finalResult, replay, type GameState } from './domain/game';
 import { activeSeats, computeWaiting, nextDealer, nextSeating, REST_RULE_LABEL, sameName, type Names } from './domain/rotation';
+import { LATEST_NO_HUNDRED_TABLE } from './domain/rules';
 import {
   gameNumber,
   makeGameRecord,
@@ -215,7 +216,9 @@ export default function App() {
     setLastSetup(saved);
     setNotice(undefined);
     setFlashId(null);
-    setEvents([makeEvent({ type: 'start', rules: s.rules, names: s.names, dealerSeat: s.dealerSeat, emptySeat: s.emptySeat })]);
+    // 新しく始める対局は、前回のルールを引き継いでも、いつも最新の点数表を使う
+    const rules = { ...s.rules, noHundredTable: LATEST_NO_HUNDRED_TABLE };
+    setEvents([makeEvent({ type: 'start', rules, names: s.names, dealerSeat: s.dealerSeat, emptySeat: s.emptySeat })]);
     setView('game');
     close();
   };
@@ -467,6 +470,13 @@ export default function App() {
             showRiichiCancel={riichiCancelSeat === seat}
             onTap={() => (state.ended ? setModal({ kind: 'result', deg: centerDeg(seatRotation(seat)) }) : setModal({ kind: 'seatMenu', seat }))}
             onRiichiCancel={undo}
+            onLongPress={() => {
+              if (state.ended) setModal({ kind: 'result', deg: centerDeg(seatRotation(seat)) });
+              else if (canRiichi(state, seat)) {
+                dispatch({ type: 'riichi', seat });
+                navigator.vibrate?.(30);
+              } else setModal({ kind: 'seatMenu', seat }); // リーチ済み・1000点未満は、理由の出るメニューを開く
+            }}
           />
         ))}
         <CenterPanel

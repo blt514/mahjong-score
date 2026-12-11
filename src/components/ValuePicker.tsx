@@ -4,6 +4,7 @@ import {
   hanfuOptions,
   HAN_TABS,
   isNoHundred,
+  limitTier,
   limitOptions,
   noHundredOptions,
   pointOptions,
@@ -76,12 +77,19 @@ export function ValuePicker({
           ))}
         </div>
       )}
-      <div className={`value-grid ${mode}`}>
+      {/* 三麻の100点棒なしは、1行に1つの縦長の一覧にする */}
+      <div className={simple ? 'value-list' : `value-grid ${mode}`}>
         {options.map((o) => {
           const main = mode === 'fu' && o.value.kind === 'hanfu' ? `${o.value.fu}符` : mode === 'points' && o.value.kind === 'hanfu' ? o.paymentText : o.label;
           const sub = mode === 'points' && o.value.kind === 'hanfu' ? o.label.split('・')[0] : o.paymentText;
+          const tier = limitTier(o.value);
           return (
-            <button key={`${o.label}-${o.paymentText}`} type="button" className="value-btn" onClick={() => onPick(o.value)}>
+            <button
+              key={`${o.label}-${o.paymentText}`}
+              type="button"
+              className={`value-btn ${tier ? `tier-${tier}` : ''}`}
+              onClick={() => onPick(o.value)}
+            >
               <span className="value-main">{main}</span>
               <span className="value-sub">{sub}</span>
             </button>

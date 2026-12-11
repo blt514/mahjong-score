@@ -241,6 +241,50 @@ h3 {
   background: var(--felt-dealer);
   border-color: var(--accent);
 }
+/* 長押しで iPhone の文字選択・拡大鏡・メニューを出さない */
+.seat {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+/* 長押しの間：区画を少し暗くし、枠に沿って線を満たしていく */
+.seat.press-pressing {
+  filter: brightness(0.82);
+}
+.seat.press-done {
+  border-color: var(--accent);
+}
+.press-ring {
+  position: absolute;
+  inset: -2px;
+  width: calc(100% + 4px);
+  height: calc(100% + 4px);
+  pointer-events: none;
+  overflow: visible;
+}
+.press-ring rect {
+  x: 2px;
+  y: 2px;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+  rx: var(--radius);
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 5px;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: press-fill 550ms linear forwards;
+}
+.seat.press-done .press-ring rect {
+  animation: none;
+  stroke-dashoffset: 0;
+}
+@keyframes press-fill {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
 
 /* 真ん中の列は、上から 対面との差・風と名前・点数・リーチ棒（または素点）。左右の差は点数の行にそろえる */
 .seat-main {
@@ -649,6 +693,32 @@ h3 {
   min-height: 88px;
   font-size: 26px;
 }
+/* 席のメニュー：リーチ・ロン・ツモを3行に大きく。空いた所を3つで分け合う */
+.seat-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 480px;
+  flex: 1;
+  max-height: 420px;
+  margin: auto;
+}
+.seat-menu-list .btn {
+  flex: 1 1 0;
+  min-height: 88px;
+  max-height: 120px;
+  font-size: 30px;
+  font-weight: 800;
+  flex-direction: column;
+}
+.seat-menu-list .btn.riichi {
+  margin-bottom: 12px;
+  border-width: 2px;
+}
+.seat-menu-list .btn small {
+  font-size: 16px;
+}
 .btn.riichi {
   border-color: var(--accent);
 }
@@ -759,6 +829,7 @@ h3 {
   border-color: var(--text);
 }
 .value-picker {
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -787,6 +858,57 @@ h3 {
 }
 .value-btn:active {
   filter: brightness(1.3);
+}
+/* 三麻（100点棒なし）の一覧：1行に1つ。左に役名、右に点数。空いた所があれば行を伸ばす */
+.value-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+}
+.value-list .value-btn {
+  flex: 1 0 auto;
+  min-height: 56px;
+  max-height: 96px;
+  flex-direction: row;
+  justify-content: space-between;
+  padding: 0 16px;
+}
+.value-list .value-main {
+  font-size: 22px;
+  font-weight: 800;
+}
+.value-list .value-sub {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+}
+/* 満貫以上の色。色だけでなく塗り方も段階で変え、リーチの黄色やマイナス点の赤と見分けられるようにする */
+.value-btn.tier-mangan {
+  border-color: #ffa64d;
+}
+.value-btn.tier-mangan .value-main,
+.value-btn.tier-mangan .value-sub {
+  color: #ffa64d;
+}
+.value-btn.tier-baiman {
+  border: 2px solid #ff7a7a;
+  background: color-mix(in srgb, #ff7a7a 14%, var(--btn));
+}
+.value-btn.tier-baiman .value-main,
+.value-btn.tier-baiman .value-sub {
+  color: #ff7a7a;
+}
+.value-btn.tier-yakuman {
+  border-color: #e8b93a;
+  background: #e8b93a;
+}
+.value-btn.tier-yakuman .value-main,
+.value-btn.tier-yakuman .value-sub {
+  color: #1a1405;
 }
 .value-main {
   font-size: 18px;
@@ -1187,6 +1309,32 @@ h3 {
   .menu-list {
     gap: 8px;
   }
+  .seat-menu-list {
+    gap: 8px;
+  }
+  .seat-menu-list .btn {
+    min-height: 64px;
+    font-size: 26px;
+  }
+  .seat-menu-list .btn.riichi {
+    margin-bottom: 8px;
+  }
+  /* 左右の席（横向き）では高さが足りないので、2列にして満貫以上まで1画面に入れる */
+  .value-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-auto-rows: minmax(38px, 1fr);
+    gap: 4px;
+    max-width: 760px;
+  }
+  .value-list .value-btn {
+    min-height: 38px;
+    padding: 0 12px;
+  }
+  .value-list .value-main,
+  .value-list .value-sub {
+    font-size: 20px;
+  }
 }
 
 /* 終局結果：1位の行を強調 */
@@ -1289,6 +1437,12 @@ h3 {
   flex: 1;
   font-size: 20px;
   white-space: nowrap;
+}
+.app-version {
+  margin-left: 6px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-dim);
 }
 .back-button {
   align-self: flex-start;

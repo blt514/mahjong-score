@@ -1,3 +1,4 @@
+import { APP_VERSION } from '../appVersion';
 import { formatPoints } from '../domain/game';
 import {
   formatPeriod,
@@ -295,7 +296,7 @@ export async function renderScoreSheet(session: Session, dateDisplay: DateDispla
   ctx.font = font(20);
   ctx.fillText('数字は1000点単位（ウマ・オカ込み）。局数は和了と流局の数（途中流局は含みません）。', PAD, y + 14);
   ctx.textAlign = 'right';
-  ctx.fillText('点数計算モンパくん', WIDTH - PAD, y + 44);
+  ctx.fillText(`点数計算モンパくん ${APP_VERSION}`, WIDTH - PAD, y + 44);
 
   return new Promise((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('画像を作れませんでした'))), 'image/png'),

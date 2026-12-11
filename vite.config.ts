@@ -1,7 +1,11 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { readFileSync } from 'node:fs';
 import { FIREBASE_CONFIG } from './src/sharing/firebaseConfig';
+
+/** アプリのバージョン（package.json の version だけで持つ） */
+const APP_VERSION: string = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8')).version;
 
 // GitHub Pages などのサブパスで公開する場合は、環境変数 BASE_PATH に "/リポジトリ名/" を入れてビルドする
 const base = process.env.BASE_PATH ?? '/';
@@ -50,6 +54,7 @@ const cspPlugin: Plugin = {
 };
 
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
   base,
   plugins: [
     react(),

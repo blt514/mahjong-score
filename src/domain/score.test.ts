@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  limitTier,
   FU_LIST,
   hanfuOptions,
   handValueLabel,
@@ -145,7 +146,7 @@ describe('三麻の100点棒なし', () => {
 
   it.each([
     ['1翻', hf(1, 30), [2000, 1000, 1000, 1000, 1000]],
-    ['2翻', hf(2, 30), [4000, 2000, 3000, 1000, 2000]],
+    ['2翻', hf(2, 30), [4000, 2000, 2000, 1000, 1000]],
     ['3翻', hf(3, 30), [6000, 3000, 4000, 1000, 3000]],
     ['4翻は満貫', hf(4, 30), [12000, 6000, 8000, 3000, 5000]],
     ['満貫', lim('mangan'), [12000, 6000, 8000, 3000, 5000]],
@@ -161,6 +162,25 @@ describe('三麻の100点棒なし', () => {
       paymentLabel({ type: 'ron', amount: cr }),
       paymentLabel({ type: 'tsumoNonDealer', fromNonDealer: cc, fromDealer: cd }),
     ]);
+  });
+
+  it('2翻の子はロン2000・ツモ1000オール。1翻の子のツモも「1000オール」', () => {
+    expect(paymentLabel(payment(hf(2, 30), 'ron', false, nh))).toBe('2000');
+    expect(paymentLabel(payment(hf(2, 30), 'tsumo', false, nh))).toBe('1000オール');
+    expect(paymentLabel(payment(hf(1, 30), 'tsumo', false, nh))).toBe('1000オール');
+    expect(noHundredOptions('ron', false, nh)[1].paymentText).toBe('2000');
+  });
+
+  it('点数表の版1（今までの対局）は、2翻の子がロン3000・ツモ1000/2000のまま', () => {
+    const v1 = { ...nh, noHundredTable: 1 as const };
+    expect(paymentLabel(payment(hf(2, 30), 'ron', false, v1))).toBe('3000');
+    expect(paymentLabel(payment(hf(2, 30), 'tsumo', false, v1))).toBe('1000/2000');
+    expect(paymentLabel(payment(hf(2, 30), 'ron', true, v1))).toBe('4000');
+    expect(paymentLabel(payment(hf(3, 30), 'ron', false, v1))).toBe('4000');
+  });
+
+  it('4人打ちの子のツモの表示は今のまま', () => {
+    expect(paymentLabel(payment(hf(3, 30), 'tsumo', false, { kiriageMangan: false, players: 4 }))).toBe('1000/2000');
   });
 
   it('符は使わない（1翻110符も1翻と同じ）', () => {
@@ -190,5 +210,21 @@ describe('三麻の100点棒なし', () => {
     expect(labels.slice(0, 5)).toEqual(['1翻', '2翻', '3翻', '満貫（4翻）', '跳満']);
     expect(handValueLabel(hf(2, 30), nh)).toBe('2翻');
     expect(handValueLabel(hf(2, 30))).toBe('2翻30符');
+  });
+});
+
+describe('満貫以上の段階', () => {
+  it.each([
+    [{ kind: 'hanfu', han: 3, fu: 30 }, null],
+    [{ kind: 'limit', limit: 'mangan' }, 'mangan'],
+    [{ kind: 'limit', limit: 'haneman' }, 'mangan'],
+    [{ kind: 'limit', limit: 'baiman' }, 'baiman'],
+    [{ kind: 'limit', limit: 'sanbaiman' }, 'baiman'],
+    [{ kind: 'limit', limit: 'yakuman', multiplier: 2 }, 'yakuman'],
+    [{ kind: 'hanfu', han: 6, fu: 30 }, 'mangan'],
+    [{ kind: 'hanfu', han: 11, fu: 30 }, 'baiman'],
+    [{ kind: 'hanfu', han: 13, fu: 30 }, 'yakuman'],
+  ] as [HandValue, string | null][])('%o は %s', (v, tier) => {
+    expect(limitTier(v)).toBe(tier);
   });
 });

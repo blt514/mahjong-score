@@ -38,7 +38,16 @@ export interface Rules {
    * ツモは北家分の折半、本場は1000点に固定。4人打ちでは常に false。
    */
   noHundred: boolean;
+  /**
+   * 100点棒なしの点数表の版。1＝2翻の子がロン3000・ツモ1000/2000、2＝ロン2000・ツモ1000オール。
+   * 版の書いていない今までの対局は1のまま計算する（途中の対局の点数が変わらないように）。新しく始める対局はいつも最新の版。
+   */
+  noHundredTable: NoHundredTable;
 }
+
+export type NoHundredTable = 1 | 2;
+/** 新しく始める対局で使う、100点棒なしの点数表の版 */
+export const LATEST_NO_HUNDRED_TABLE: NoHundredTable = 2;
 
 export const DEFAULT_RULES: Rules = {
   players: 4,
@@ -54,6 +63,7 @@ export const DEFAULT_RULES: Rules = {
   extensionTarget: 30000,
   sanmaTsumo: 'loss',
   noHundred: false,
+  noHundredTable: LATEST_NO_HUNDRED_TABLE,
 };
 
 export const DEFAULT_SANMA_RULES: Rules = {
@@ -155,6 +165,7 @@ export function normalizeRules(raw: unknown): Rules {
   // 項目がない古い記録は、その項目ができる前の計算のまま読む（初期値を変えても点数が変わらないように）
   if (r.sanmaTsumo !== 'loss' && r.sanmaTsumo !== 'split') merged.sanmaTsumo = 'loss';
   merged.noHundred = players === 3 && r.noHundred === true;
+  merged.noHundredTable = r.noHundredTable === 2 ? 2 : 1;
   if (merged.noHundred) {
     // 100点棒なしは、ツモは折半、本場は1000点に固定
     merged.sanmaTsumo = 'split';

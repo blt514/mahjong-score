@@ -32,6 +32,7 @@ describe('ルールの読み直し', () => {
 describe('三麻の初期値と100点棒なし', () => {
   it('三麻の初期値は100点棒なし・ツモ損なし・本場1000点、ウマ±30も選べる', () => {
     expect(DEFAULT_SANMA_RULES.noHundred).toBe(true);
+    expect(DEFAULT_SANMA_RULES.noHundredTable).toBe(2);
     expect(DEFAULT_SANMA_RULES.sanmaTsumo).toBe('split');
     expect(DEFAULT_SANMA_RULES.honbaRon).toBe(1000);
     expect(DEFAULT_SANMA_RULES.honbaTsumoEach).toBe(1000);
@@ -49,5 +50,14 @@ describe('三麻の初期値と100点棒なし', () => {
     const r = normalizeRules({ ...DEFAULT_SANMA_RULES, noHundred: true, honbaRon: 300, honbaTsumoEach: 100, sanmaTsumo: 'loss' });
     expect([r.honbaRon, r.honbaTsumoEach, r.sanmaTsumo]).toEqual([1000, 1000, 'split']);
     expect(normalizeRules({ ...DEFAULT_RULES, noHundred: true }).noHundred).toBe(false);
+  });
+});
+
+describe('100点棒なしの点数表の版', () => {
+  it('版の書いていない今までの記録は版1、版2はそのまま', () => {
+    const { noHundredTable: _t, ...old } = DEFAULT_SANMA_RULES;
+    expect(normalizeRules(old).noHundredTable).toBe(1);
+    expect(normalizeRules(DEFAULT_SANMA_RULES).noHundredTable).toBe(2);
+    expect(normalizeRules({ ...DEFAULT_SANMA_RULES, noHundredTable: 7 }).noHundredTable).toBe(1);
   });
 });

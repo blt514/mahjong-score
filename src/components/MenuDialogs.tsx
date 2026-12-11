@@ -25,15 +25,16 @@ export function SeatMenu({
 }) {
   return (
     <Dialog deg={deg} title={seatName(state, seat)} onClose={onClose}>
-      <div className="menu-grid">
-        <button type="button" className="btn big riichi" disabled={!canRiichi} onClick={onRiichi}>
+      {/* 上からリーチ・ロン・ツモの3行。押し間違えると困るリーチとロンの間は広く空ける */}
+      <div className="seat-menu-list">
+        <button type="button" className="btn riichi" disabled={!canRiichi} onClick={onRiichi}>
           リーチ
-          {!canRiichi && <small>{state.riichi[seat] ? 'リーチ済み' : '1000点未満'}</small>}
+          <small>{canRiichi ? '席の長押しでもリーチ' : state.riichi[seat] ? 'リーチ済み' : '1000点未満'}</small>
         </button>
-        <button type="button" className="btn big" onClick={onRon}>
+        <button type="button" className="btn" onClick={onRon}>
           ロン
         </button>
-        <button type="button" className="btn big" onClick={onTsumo}>
+        <button type="button" className="btn" onClick={onTsumo}>
           ツモ
         </button>
       </div>

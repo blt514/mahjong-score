@@ -1,5 +1,6 @@
 import type { Seat as SeatNo } from '../domain/events';
 import { dealerSeat, finalResult, formatPoints, isActive, pointDiffs, seatName, seatWind, type GameState } from '../domain/game';
+import { useLongPress } from '../hooks/useLongPress';
 import { formatDelta } from './DeltaPreview';
 import { Rotated, seatRotation } from './Rotated';
 
@@ -14,6 +15,7 @@ export function Seat({
   showRiichiCancel,
   onTap,
   onRiichiCancel,
+  onLongPress,
   readOnly = false,
 }: {
   state: GameState;
@@ -24,9 +26,13 @@ export function Seat({
   showRiichiCancel: boolean;
   onTap: () => void;
   onRiichiCancel: () => void;
+  /** 区画の長押し（対局中はリーチ） */
+  onLongPress?: () => void;
   /** 見るだけ（参加者のスマホ）。押せる部品にしない */
   readOnly?: boolean;
 }) {
+  // 見るだけの席では長押しを受けない（フックは毎回同じ順で呼ぶ）
+  const press = useLongPress(readOnly ? undefined : onLongPress);
   if (!isActive(state, seat)) {
     return (
       <div className={`seat-area ${POS[seat]}`}>
@@ -57,7 +63,7 @@ export function Seat({
         .join('')
     : '';
 
-  const seatClass = `seat ${isDealer ? 'dealer' : ''} ${state.riichi[seat] ? 'in-riichi' : ''}`;
+  const seatClass = `seat ${isDealer ? 'dealer' : ''} ${state.riichi[seat] ? 'in-riichi' : ''} ${press.phase !== 'idle' ? `press-${press.phase}` : ''}`;
   const seatLabel = `${seatWind(state, seat)}家${isDealer ? '（親）' : ''} ${seatName(state, seat)} ${score}点${
     result ? ` ${rank}位 ${formatPoints(result.points[seat])}` : ''
   }${state.riichi[seat] ? ' リーチ中' : ''}${diffLabel}`;
@@ -122,8 +128,14 @@ export function Seat({
             {inner}
           </div>
         ) : (
-          <button type="button" className={seatClass} onClick={onTap} aria-label={seatLabel}>
+          <button type="button" className={seatClass} onClick={onTap} aria-label={seatLabel} {...press.handlers}>
             {inner}
+            {/* 長押しの間、区画の枠に沿って線が満ちていく */}
+            {press.phase !== 'idle' && (
+              <svg className="press-ring" aria-hidden="true">
+                <rect pathLength={100} />
+              </svg>
+            )}
           </button>
         )}
         {showRiichiCancel && (
