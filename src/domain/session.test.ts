@@ -25,6 +25,7 @@ const start = (names: [string, string, string, string], rules: Partial<Rules> = 
   makeEvent({ type: 'start', rules: { ...DEFAULT_RULES, extension: false, ...rules }, names, dealerSeat: 0 }, at());
 const ron = (loser: Seat, ...winners: WinEntry[]) => makeEvent({ type: 'win', winType: 'ron', winners, loser }, at());
 const tsumo = (seat: Seat, value: HandValue) => makeEvent({ type: 'win', winType: 'tsumo', winners: [{ seat, value }] }, at());
+const riichi = (seat: Seat) => makeEvent({ type: 'riichi', seat }, at());
 const draw = (...tenpai: Seat[]) => makeEvent({ type: 'draw', tenpai }, at());
 const edit = (scores: [number, number, number, number], roundIndex: number) =>
   makeEvent({ type: 'edit', scores, roundIndex, honba: 0, kyotaku: 0 }, at());
@@ -210,6 +211,8 @@ describe('表示', () => {
     expect(text).toContain('1位 A +54（1戦）');
     expect(text).toContain('第1回 A+54 B+11 C▲22 D▲43');
     expect(text).toContain('【成績】');
+    expect(text).toContain('【リーチ】');
+    expect(text).toContain('A リーチ0回(0.0%) 和了— 放銃—');
     expect(sessionText(x, 'none').split('\n')[0]).toBe('結果（1回・1000点単位）');
   });
 });
@@ -224,5 +227,46 @@ describe('和了止めの後の手動修正', () => {
     const s2 = syncSession(s1, [], [...game, fix], 2000);
     expect(s2?.games).toHaveLength(1);
     expect(s2?.games[0].results.find((r) => r.name === 'D')?.raw).toBe(41600);
+  });
+});
+
+describe('リーチの成績', () => {
+  it('立直して和了・放銃・流局・立直なしを数える', () => {
+    const c = countStats([
+      start(['A', 'B', 'C', 'D']),
+      riichi(0),
+      riichi(1),
+      ron(1, { seat: 0, value: hf(1, 30) }), // A 立直和了、B 立直放銃
+      riichi(2),
+      draw(2), // C 立直流局
+      tsumo(3, hf(1, 30)), // 立直なし
+    ]);
+    expect(c?.riichis).toEqual([1, 1, 1, 0]);
+    expect(c?.riichiWins).toEqual([1, 0, 0, 0]);
+    expect(c?.riichiDealIns).toEqual([0, 1, 0, 0]);
+  });
+
+  it('ダブロンで2人とも立直していれば、2人とも立直和了', () => {
+    const c = countStats([start(['A', 'B', 'C', 'D']), riichi(0), riichi(3), ron(2, { seat: 0, value: hf(1, 30) }, { seat: 3, value: hf(1, 30) })]);
+    expect(c?.riichiWins).toEqual([1, 0, 0, 1]);
+    expect(c?.riichiDealIns).toEqual([0, 0, 0, 0]);
+  });
+
+  it('前の版の記録（立直の数なし）は、リーチの成績に入れない', () => {
+    const base = syncSession(null, [], finishedGame(['A', 'B', 'C', 'D'], [40000, 30000, 20000, 10000]), 1000)!;
+    const old: Session = {
+      ...base,
+      games: base.games.map((g) => ({
+        ...g,
+        results: g.results.map(({ riichis: _a, riichiWins: _b, riichiDealIns: _c, ...r }) => r),
+      })),
+    };
+    const a = summarize(old).columns.find((p) => p.name === 'A')!;
+    expect(a.riichiHands).toBe(0);
+    expect(formatRate(a.riichis, a.riichiHands)).toBe('—');
+    const both = summarize({ ...old, games: [...old.games, ...base.games.map((g) => ({ ...g, id: 'g2' }))] });
+    const a2 = both.columns.find((p) => p.name === 'A')!;
+    expect(a2.riichiHands).toBe(3);
+    expect(a2.hands).toBe(6);
   });
 });

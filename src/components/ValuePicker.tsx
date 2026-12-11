@@ -1,6 +1,16 @@
 import { useState } from 'react';
 import type { Rules } from '../domain/rules';
-import { hanfuOptions, HAN_TABS, limitOptions, pointOptions, type HandValue, type ValueOption, type WinType } from '../domain/score';
+import {
+  hanfuOptions,
+  HAN_TABS,
+  isNoHundred,
+  limitOptions,
+  noHundredOptions,
+  pointOptions,
+  type HandValue,
+  type ValueOption,
+  type WinType,
+} from '../domain/score';
 import type { InputMode } from '../storage/persist';
 
 type Tab = number | 'limit' | 'points';
@@ -19,13 +29,23 @@ export function ValuePicker({
   inputMode: InputMode;
   onPick: (v: HandValue) => void;
 }) {
-  const tabs: Tab[] =
-    inputMode === 'points' ? ['points'] : inputMode === 'hanfu' ? [...HAN_TABS, 'limit'] : [...HAN_TABS, 'limit', 'points'];
+  // 三麻の100点棒なしは、入力方式の設定に関係なく、翻だけのボタンを1つの一覧で出す
+  const simple = isNoHundred(rules);
+  const tabs: Tab[] = simple
+    ? ['limit']
+    : inputMode === 'points'
+      ? ['points']
+      : inputMode === 'hanfu'
+        ? [...HAN_TABS, 'limit']
+        : [...HAN_TABS, 'limit', 'points'];
   const [tab, setTab] = useState<Tab>(tabs[0]);
 
   let options: ValueOption[];
   let mode: 'fu' | 'points' | 'limit';
-  if (tab === 'points') {
+  if (simple) {
+    options = noHundredOptions(winType, isDealer, rules);
+    mode = 'limit';
+  } else if (tab === 'points') {
     options = pointOptions(winType, isDealer, rules);
     mode = 'points';
   } else if (tab === 'limit') {

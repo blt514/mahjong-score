@@ -210,6 +210,51 @@ export function SessionSummary({
             </div>
           </section>
 
+          <section aria-label="リーチ">
+            <h2 className="summary-h2">リーチ</h2>
+            <p className="legend">リーチ後和了率・放銃率＝リーチした局のうちの割合／—＝記録なし（前の版の対局）またはリーチなし</p>
+            <div className="sheet-scroll no-max-height">
+              <table className="sheet stats riichi">
+                <thead>
+                  <tr>
+                    <th className="col-name" />
+                    <th>
+                      リーチ
+                      <br />
+                      回数
+                    </th>
+                    <th>
+                      リーチ
+                      <br />
+                      率
+                    </th>
+                    <th>
+                      リーチ後
+                      <br />
+                      和了率
+                    </th>
+                    <th>
+                      リーチ後
+                      <br />
+                      放銃率
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {cols.map((p, i) => (
+                    <tr key={p.key} className={i % 2 === 1 ? 'zebra' : ''}>
+                      <th className="col-name">{p.name}</th>
+                      <td>{p.riichiHands > 0 ? p.riichis : '—'}</td>
+                      <td>{formatRate(p.riichis, p.riichiHands)}</td>
+                      <td>{formatRate(p.riichiWins, p.riichis)}</td>
+                      <td>{formatRate(p.riichiDealIns, p.riichis)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
           <div className="summary-actions">
             <button type="button" className="btn primary wide" disabled={busy} onClick={saveImage}>
               {busy ? '画像を作っています…' : '画像で保存'}

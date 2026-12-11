@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Seat } from '../domain/events';
 import { finalResult, formatPoints, formatSigned, seatName, type GameState } from '../domain/game';
 import { Dialog } from './Dialog';
@@ -124,6 +125,8 @@ export function ResultDialog({
   canUndo,
   nextInfo,
   onNext,
+  rotate,
+  onRotate,
   onUndo,
   onEdit,
   onNewGame,
@@ -138,6 +141,9 @@ export function ResultDialog({
   /** 次の半荘で休む人・入る人の予告 */
   nextInfo?: string;
   onNext: () => void;
+  /** 回り親で続行の予告（起家・休む人と入る人）。needsSetup なら開始画面で打つ人を選ぶ */
+  rotate: { label: string; summary: string; needsSetup: boolean };
+  onRotate: () => void;
   onUndo: () => void;
   onEdit: () => void;
   onNewGame: () => void;
@@ -145,6 +151,14 @@ export function ResultDialog({
   onClose: () => void;
 }) {
   const r = finalResult(state);
+  // 回り親で続行の確認。始めると前の対局に戻れないので、一度確かめる。二度押しで2回始まらないようにする
+  const [confirming, setConfirming] = useState(false);
+  const [started, setStarted] = useState(false);
+  const startRotate = () => {
+    if (started) return;
+    setStarted(true);
+    onRotate();
+  };
   return (
     <Dialog
       deg={deg}
@@ -154,7 +168,30 @@ export function ResultDialog({
         <div className="result-actions">
           <button type="button" className="btn primary wide" onClick={onNext}>
             次の対局へ
+            <small>開始画面で確認</small>
           </button>
+          {confirming ? (
+            <div className="rotate-confirm" role="group" aria-label="回り親で続行の確認">
+              <p>{rotate.summary} で始めます</p>
+              <div className="result-sub-actions two">
+                <button type="button" className="btn" disabled={started} onClick={() => setConfirming(false)}>
+                  やめる
+                </button>
+                <button type="button" className="btn primary" disabled={started} onClick={startRotate}>
+                  開始
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="btn wide"
+              onClick={() => (rotate.needsSetup ? startRotate() : setConfirming(true))}
+            >
+              回り親で続行
+              <small>{rotate.needsSetup ? '開始画面で打つ人を選ぶ' : `すぐ開始・${rotate.label}`}</small>
+            </button>
+          )}
           <div className="result-sub-actions two">
             <button type="button" className="btn" disabled={!canUndo} onClick={onUndo}>
               取り消し

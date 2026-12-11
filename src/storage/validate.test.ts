@@ -58,6 +58,7 @@ describe('読み込むデータの検証', () => {
     ['名前が長すぎる', 0, { names: ['あ'.repeat(9), 'B', 'C', 'D'] }],
     ['起家が範囲外', 0, { dealerSeat: 4 }],
     ['ルールの型が違う', 0, { rules: { ...DEFAULT_RULES, tobi: 'yes' } }],
+    ['100点棒なしが文字列', 0, { rules: { ...DEFAULT_SANMA_RULES, noHundred: 'yes' } }],
     ['ルールの数が巨大', 0, { rules: { ...DEFAULT_RULES, startingPoints: 1e400 } }],
     ['立直の席が範囲外', 1, { seat: 5 }],
     ['翻が文字列', 2, { winners: [{ seat: 2, value: { kind: 'hanfu', han: '3', fu: 30 } }] }],
@@ -133,6 +134,9 @@ describe('保存された集計の検証', () => {
     ['着順が範囲外', { rank: 9 }],
     ['点数が文字列', { points: '50' }],
     ['局数が負の数', { hands: -1 }],
+    ['立直の数が負の数', { riichis: -1, riichiWins: 0, riichiDealIns: 0 }],
+    ['立直の数が一部だけ', { riichis: 2 }],
+    ['立直後の和了と放銃が立直の数より多い', { riichis: 1, riichiWins: 1, riichiDealIns: 1 }],
   ])('%s の集計は退避する', (_label, patch) => {
     const store = new MemoryStore();
     store.setItem('mjsk.session', JSON.stringify(session(patch)));

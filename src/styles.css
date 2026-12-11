@@ -1142,6 +1142,16 @@ h3 {
   width: 8em;
   text-align: right;
 }
+/* 長い選択肢でも画面の幅からはみ出さない */
+.rule-grid select {
+  min-width: 0;
+}
+.check-note {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
 
 /* 高さが足りない席（縦の画面の左右の席、横向きの画面の上下の席） */
 @container (max-height: 120px) {
@@ -1828,4 +1838,22 @@ h3 {
   height: 24px;
   min-height: 0;
   accent-color: var(--primary);
+}
+
+/* 回り親で続行の確認 */
+.rotate-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--accent);
+}
+.rotate-confirm p {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.result-actions .btn.wide small {
+  display: block;
 }

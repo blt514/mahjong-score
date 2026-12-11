@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   activeSeats,
   computeWaiting,
+  nextDealer,
   nextSeating,
   normalizeName,
   randomDealer,
@@ -95,5 +96,16 @@ describe('参加者の名前変更・削除の反映', () => {
     const r = removeFrom({ names, waiting: ['E', 'F'] }, 'E');
     expect(r.waiting).toEqual(['F']);
     expect(removeFrom({ names, waiting: [] }, 'C').names).toEqual(['A', 'B', '', 'D']);
+  });
+});
+
+describe('回り親の起家', () => {
+  it('4人は下家に回る', () => {
+    expect([0, 1, 2, 3].map((s) => nextDealer(s as 0, 4))).toEqual([1, 2, 3, 0]);
+  });
+  it('三麻は空席を飛ばす', () => {
+    expect(nextDealer(1, 3, 2)).toBe(3);
+    expect(nextDealer(3, 3, 0)).toBe(1);
+    expect(nextDealer(0, 3, 3)).toBe(1);
   });
 });

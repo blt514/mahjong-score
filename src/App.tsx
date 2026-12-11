@@ -15,7 +15,7 @@ import { SetupScreen } from './components/SetupScreen';
 import { WinDialog } from './components/WinDialog';
 import { makeEvent, SEATS, type GameEvent, type NewEvent, type Seat as SeatNo } from './domain/events';
 import { canRiichi, describeEvent, finalResult, replay, type GameState } from './domain/game';
-import { activeSeats, computeWaiting, nextSeating, REST_RULE_LABEL, sameName, type Names } from './domain/rotation';
+import { activeSeats, computeWaiting, nextDealer, nextSeating, REST_RULE_LABEL, sameName, type Names } from './domain/rotation';
 import {
   gameNumber,
   makeGameRecord,
@@ -113,6 +113,21 @@ function planNext(state: GameState, last: LastSetup | null, participants: string
   if (next.rotated) text = `次の休み：${next.leaving}（${REST_RULE_LABEL[restRule]}）／入る：${next.entering}`;
   else if (next.reason === 'unnamedSeat' && participants.length > state.seats.length) text = '名前なしの席があるため、入れ替えはしません';
   return { setup, text, next };
+}
+
+/**
+ * 回り親で続行するときの、次の半荘の席。休む人は「次の対局へ」と同じく入れ替え、起家だけ下家に回す。
+ * 休む人を手で選ぶ決め方で、休んでいる人がいるときは、開始画面で選び直す（needsSetup）。
+ */
+function planRotate(state: GameState, last: LastSetup | null, participants: string[]) {
+  const { setup, next } = planNext(state, last, participants);
+  const dealer = nextDealer(state.startDealer, state.rules.players, setup.emptySeat);
+  const rotated: LastSetup = { ...setup, dealerSeat: dealer };
+  const needsSetup = next.reason === 'manual' && next.waiting.length > 0;
+  const who = (seat: SeatNo) => rotated.names[seat].trim() || `${['下', '右', '上', '左'][seat]}の席の人`;
+  const parts = [`起家 ${who(dealer)}${rotated.names[dealer].trim() ? 'さん' : ''}`];
+  if (next.rotated) parts.push(`休み ${next.leaving}さん・入る ${next.entering}さん`);
+  return { setup: rotated, needsSetup, dealerLabel: parts[0], summary: parts.join('／') };
 }
 
 const FLASH_MS = 4000;
@@ -280,6 +295,15 @@ export default function App() {
     const { setup, next } = planNext(state, lastSetup, participants);
     const band = next.rotated ? `次は${next.leaving}さんが休み、${next.entering}さんが入ります` : undefined;
     openSetup({ initial: setup, showLastButton: false, band });
+  };
+
+  /** 回り親で続行：起家を下家に回し、同じルールですぐ次の半荘を始める */
+  const rotateGame = () => {
+    if (!state) return;
+    const plan = planRotate(state, lastSetup, participants);
+    if (plan.needsSetup) {
+      openSetup({ initial: plan.setup, showLastButton: false, band: '回り親：起家を次の人に回しました。打つ人を選んでください' });
+    } else start(plan.setup);
   };
 
   const addParticipant = (name: string) => {
@@ -526,6 +550,11 @@ export default function App() {
           canUndo={canUndo}
           nextInfo={planNext(state, lastSetup, participants).text}
           onNext={nextGame}
+          rotate={(() => {
+            const plan = planRotate(state, lastSetup, participants);
+            return { label: plan.dealerLabel, summary: plan.summary, needsSetup: plan.needsSetup };
+          })()}
+          onRotate={rotateGame}
           onUndo={() => setModal({ kind: 'undo', deg: modal.deg })}
           onEdit={() => setModal({ kind: 'edit', deg: modal.deg })}
           onNewGame={newGame}

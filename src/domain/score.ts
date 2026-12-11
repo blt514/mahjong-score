@@ -64,13 +64,56 @@ export function basePoints(value: HandValue, rules: Pick<Rules, 'kiriageMangan'>
 }
 
 /** 支払いの計算に使うルール（人数と三麻のツモは省略時4人打ち） */
-export type PaymentRules = Pick<Rules, 'kiriageMangan'> & Partial<Pick<Rules, 'players' | 'sanmaTsumo'>>;
+export type PaymentRules = Pick<Rules, 'kiriageMangan'> & Partial<Pick<Rules, 'players' | 'sanmaTsumo' | 'noHundred'>>;
+
+/** 三麻の100点棒なし（翻だけで決まる点数表）を使うか */
+export const isNoHundred = (rules: Partial<Pick<Rules, 'players' | 'noHundred'>>) => rules.players === 3 && rules.noHundred === true;
+
+/**
+ * 三麻の100点棒なしの点数表（1翻・2翻・3翻・満貫・跳満・倍満・三倍満・役満）。
+ * [親のロン, 親のツモ（オール）, 子のロン, 子のツモ（子の支払い）, 子のツモ（親の支払い）]
+ */
+const NO_HUNDRED_TABLE: readonly (readonly [number, number, number, number, number])[] = [
+  [2000, 1000, 1000, 1000, 1000],
+  [4000, 2000, 3000, 1000, 2000],
+  [6000, 3000, 4000, 1000, 3000],
+  [12000, 6000, 8000, 3000, 5000],
+  [18000, 9000, 12000, 4000, 8000],
+  [24000, 12000, 16000, 6000, 10000],
+  [36000, 18000, 24000, 8000, 16000],
+  [48000, 24000, 32000, 12000, 20000],
+];
+const LIMIT_ROW: Record<LimitName, number> = { mangan: 3, haneman: 4, baiman: 5, sanbaiman: 6, yakuman: 7 };
+
+/** 100点棒なしの点数表の行と、役満の倍数。4翻・5翻は満貫、6〜7翻は跳満…13翻以上は役満 */
+function noHundredRow(value: HandValue): { row: number; mult: number } {
+  if (value.kind === 'limit') {
+    const mult = value.limit === 'yakuman' ? Math.max(1, value.multiplier ?? 1) : 1;
+    return { row: LIMIT_ROW[value.limit], mult };
+  }
+  const { han } = value;
+  if (han >= 13) return { row: 7, mult: 1 };
+  if (han >= 11) return { row: 6, mult: 1 };
+  if (han >= 8) return { row: 5, mult: 1 };
+  if (han >= 6) return { row: 4, mult: 1 };
+  if (han >= 4) return { row: 3, mult: 1 };
+  return { row: Math.max(0, han - 1), mult: 1 };
+}
+
+function noHundredPayment(value: HandValue, winType: WinType, isDealer: boolean): Payment {
+  const { row, mult } = noHundredRow(value);
+  const [dealerRon, dealerTsumo, childRon, childTsumoChild, childTsumoDealer] = NO_HUNDRED_TABLE[row].map((n) => n * mult);
+  if (winType === 'ron') return { type: 'ron', amount: isDealer ? dealerRon : childRon };
+  if (isDealer) return { type: 'tsumoDealer', each: dealerTsumo };
+  return { type: 'tsumoNonDealer', fromNonDealer: childTsumoChild, fromDealer: childTsumoDealer };
+}
 
 /**
  * 支払いを計算する。
  * 三麻のツモ損なし（折半）では、いない北家の分を残りの2人で折半して上乗せする（100点単位で切り上げ）。
  */
 export function payment(value: HandValue, winType: WinType, isDealer: boolean, rules: PaymentRules): Payment {
+  if (isNoHundred(rules)) return noHundredPayment(value, winType, isDealer);
   const b = basePoints(value, rules);
   if (winType === 'ron') return { type: 'ron', amount: ceil100(b * (isDealer ? 6 : 4)) };
   const split = rules.players === 3 && rules.sanmaTsumo === 'split';
@@ -108,9 +151,9 @@ export function paymentLabel(p: Payment): string {
   }
 }
 
-/** 和了の価値の表示（「3翻40符」「跳満」「ダブル役満」） */
-export function handValueLabel(v: HandValue): string {
-  if (v.kind === 'hanfu') return `${v.han}翻${v.fu}符`;
+/** 和了の価値の表示（「3翻40符」「跳満」「ダブル役満」。100点棒なしは符を出さず「3翻」） */
+export function handValueLabel(v: HandValue, rules?: Partial<Pick<Rules, 'players' | 'noHundred'>>): string {
+  if (v.kind === 'hanfu') return rules && isNoHundred(rules) ? `${v.han}翻` : `${v.han}翻${v.fu}符`;
   if (v.limit === 'yakuman') {
     const m = v.multiplier ?? 1;
     if (m === 1) return '役満';
@@ -129,7 +172,14 @@ export interface ValueOption {
 
 function option(value: HandValue, winType: WinType, isDealer: boolean, rules: PaymentRules): ValueOption {
   const p = payment(value, winType, isDealer, rules);
-  return { value, payment: p, label: handValueLabel(value), paymentText: paymentLabel(p) };
+  return { value, payment: p, label: handValueLabel(value, rules), paymentText: paymentLabel(p) };
+}
+
+/** 三麻の100点棒なしのボタン（翻だけ。4翻は満貫） */
+export function noHundredOptions(winType: WinType, isDealer: boolean, rules: PaymentRules): ValueOption[] {
+  const hanfu = [1, 2, 3].map((han) => option({ kind: 'hanfu', han, fu: 30 }, winType, isDealer, rules));
+  const [mangan, ...rest] = limitOptions(winType, isDealer, rules);
+  return [...hanfu, { ...mangan, label: '満貫（4翻）' }, ...rest];
 }
 
 /**

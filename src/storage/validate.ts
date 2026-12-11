@@ -127,6 +127,14 @@ export function isValidEventList(events: unknown): events is GameEvent[] {
   return events.slice(1).every((e) => isValidEvent(e, start) && e.type !== 'start');
 }
 
+/** 立直の数：3つとも省略（前の版の記録）か、3つとも0以上の整数で、和了＋放銃が立直した局以下 */
+function isValidRiichiCounts(r: Record<string, unknown>): boolean {
+  const keys = [r.riichis, r.riichiWins, r.riichiDealIns];
+  if (keys.every((v) => v === undefined)) return true;
+  if (!keys.every((v) => isInt(v, 0, 100_000))) return false;
+  return (r.riichiWins as number) + (r.riichiDealIns as number) <= (r.riichis as number);
+}
+
 /** 1日分の集計の記録が正しい形か */
 export function isValidSession(x: unknown, schemaVersion: number): x is Session {
   if (!isObj(x)) return false;
@@ -155,7 +163,8 @@ export function isValidSession(x: unknown, schemaVersion: number): x is Session 
           isFiniteNum(r.points, -100_000, 100_000) &&
           isInt(r.hands, 0, 100_000) &&
           isInt(r.wins, 0, 100_000) &&
-          isInt(r.dealIns, 0, 100_000),
+          isInt(r.dealIns, 0, 100_000) &&
+          isValidRiichiCounts(r),
       ),
   );
 }

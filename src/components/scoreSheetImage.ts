@@ -70,6 +70,8 @@ export async function renderScoreSheet(session: Session, dateDisplay: DateDispla
   height += rowH * (games.length + 2) + 40;
   height += 44; // 成績表の見出し
   height += statRowH * (cols.length + 1) + 30;
+  height += 44; // リーチの表の見出し
+  height += statRowH * (cols.length + 1) + 30;
   height += 60 + PAD; // 注記
 
   const canvas = document.createElement('canvas');
@@ -203,70 +205,89 @@ export async function renderScoreSheet(session: Session, dateDisplay: DateDispla
   ctx.stroke();
   y += rowH + 40;
 
-  // 成績表
-  ctx.textAlign = 'left';
-  ctx.fillStyle = C.text;
-  ctx.font = font(30, 700);
-  ctx.fillText('成績', PAD, y + 18);
-  ctx.font = font(20);
-  ctx.fillStyle = C.dim;
-  ctx.textAlign = 'right';
-  ctx.fillText('★＝和了率がいちばん高い・放銃率がいちばん低い', WIDTH - PAD, y + 20);
-  y += 44;
-  const statTop = y;
-  const statCols = ['', '局数', '和了', '和了率', '放銃', '放銃率'];
-  const nameW = 260;
-  const sw = (inner - nameW) / 5;
-  const sx = (i: number) => (i === 0 ? PAD : PAD + nameW + sw * (i - 1));
-  ctx.fillStyle = C.zebra;
-  ctx.fillRect(PAD, y, inner, statRowH);
-  ctx.fillStyle = C.text;
-  ctx.font = font(24, 700);
-  ctx.textAlign = 'center';
-  statCols.forEach((h, i) => i > 0 && ctx.fillText(h, sx(i) + sw / 2, y + statRowH / 2));
-  y += statRowH;
-  cols.forEach((p, ri) => {
-    if (ri % 2 === 1) {
-      ctx.fillStyle = C.zebra;
-      ctx.fillRect(PAD, y, inner, statRowH);
-    }
-    ctx.fillStyle = C.text;
+  /** 成績・リーチの表（名前の列＋数の列）を描く */
+  const drawStatTable = (title: string, legend: string, heads: string[], rows: string[][]) => {
     ctx.textAlign = 'left';
-    ctx.font = font(28, 600);
-    ctx.fillText(fit(ctx, p.name, nameW - 24), PAD + 16, y + statRowH / 2);
-    const winStar = sum.bestWinKeys.includes(p.key) ? '★' : '';
-    const dealStar = sum.bestDealInKeys.includes(p.key) ? '★' : '';
-    const values = [
+    ctx.fillStyle = C.text;
+    ctx.font = font(30, 700);
+    ctx.fillText(title, PAD, y + 18);
+    ctx.font = font(20);
+    ctx.fillStyle = C.dim;
+    ctx.textAlign = 'right';
+    ctx.fillText(legend, WIDTH - PAD, y + 20);
+    y += 44;
+    const top = y;
+    const nameW = 260;
+    const sw = (inner - nameW) / heads.length;
+    const sx = (i: number) => (i === 0 ? PAD : PAD + nameW + sw * (i - 1));
+    ctx.fillStyle = C.zebra;
+    ctx.fillRect(PAD, y, inner, statRowH);
+    ctx.fillStyle = C.text;
+    ctx.font = font(heads.some((h) => h.length > 4) ? 21 : 24, 700);
+    ctx.textAlign = 'center';
+    heads.forEach((h, i) => ctx.fillText(fit(ctx, h, sw - 8), sx(i + 1) + sw / 2, y + statRowH / 2));
+    y += statRowH;
+    cols.forEach((p, ri) => {
+      if (ri % 2 === 1) {
+        ctx.fillStyle = C.zebra;
+        ctx.fillRect(PAD, y, inner, statRowH);
+      }
+      ctx.fillStyle = C.text;
+      ctx.textAlign = 'left';
+      ctx.font = font(28, 600);
+      ctx.fillText(fit(ctx, p.name, nameW - 24), PAD + 16, y + statRowH / 2);
+      ctx.textAlign = 'right';
+      ctx.font = font(28, 500);
+      rows[ri].forEach((v, i) => {
+        ctx.fillStyle = v.endsWith('★') ? C.accent : C.text;
+        ctx.fillText(v, sx(i + 1) + sw - 16, y + statRowH / 2);
+      });
+      y += statRowH;
+    });
+    ctx.strokeStyle = C.line;
+    ctx.lineWidth = 2;
+    for (let r = 0; r <= cols.length + 1; r++) {
+      const ly = top + statRowH * r;
+      ctx.beginPath();
+      ctx.moveTo(PAD, ly);
+      ctx.lineTo(WIDTH - PAD, ly);
+      ctx.stroke();
+    }
+    for (let c = 1; c <= heads.length; c++) {
+      ctx.beginPath();
+      ctx.moveTo(sx(c), top);
+      ctx.lineTo(sx(c), y);
+      ctx.stroke();
+    }
+    y += 30;
+  };
+
+  // 成績表
+  drawStatTable(
+    '成績',
+    '★＝和了率がいちばん高い・放銃率がいちばん低い',
+    ['局数', '和了', '和了率', '放銃', '放銃率'],
+    cols.map((p) => [
       String(p.hands),
       String(p.wins),
-      `${formatRate(p.wins, p.hands)}${winStar}`,
+      `${formatRate(p.wins, p.hands)}${sum.bestWinKeys.includes(p.key) ? '★' : ''}`,
       String(p.dealIns),
-      `${formatRate(p.dealIns, p.hands)}${dealStar}`,
-    ];
-    ctx.textAlign = 'right';
-    ctx.font = font(28, 500);
-    values.forEach((v, i) => {
-      ctx.fillStyle = v.endsWith('★') ? C.accent : C.text;
-      ctx.fillText(v, sx(i + 1) + sw - 16, y + statRowH / 2);
-    });
-    y += statRowH;
-  });
-  ctx.strokeStyle = C.line;
-  ctx.lineWidth = 2;
-  for (let r = 0; r <= cols.length + 1; r++) {
-    const ly = statTop + statRowH * r;
-    ctx.beginPath();
-    ctx.moveTo(PAD, ly);
-    ctx.lineTo(WIDTH - PAD, ly);
-    ctx.stroke();
-  }
-  for (let c = 1; c <= 5; c++) {
-    ctx.beginPath();
-    ctx.moveTo(sx(c), statTop);
-    ctx.lineTo(sx(c), y);
-    ctx.stroke();
-  }
-  y += 30;
+      `${formatRate(p.dealIns, p.hands)}${sum.bestDealInKeys.includes(p.key) ? '★' : ''}`,
+    ]),
+  );
+
+  // リーチの表
+  drawStatTable(
+    'リーチ',
+    'リーチ後＝リーチした局のうちの割合／—＝記録なし',
+    ['リーチ回数', 'リーチ率', 'リーチ後和了率', 'リーチ後放銃率'],
+    cols.map((p) => [
+      p.riichiHands > 0 ? String(p.riichis) : '—',
+      formatRate(p.riichis, p.riichiHands),
+      formatRate(p.riichiWins, p.riichis),
+      formatRate(p.riichiDealIns, p.riichis),
+    ]),
+  );
 
   // 注記
   ctx.textAlign = 'left';

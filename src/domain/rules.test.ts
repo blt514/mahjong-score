@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RULES, DEFAULT_SANMA_RULES, normalizeRules, oka, validateRules } from './rules';
+import { DEFAULT_RULES, DEFAULT_SANMA_RULES, normalizeRules, oka, UMA_PRESETS, validateRules } from './rules';
 
 describe('ルールの読み直し', () => {
   it('古い版の honbaValue を、ロン＝その値・ツモ＝3等分に直す', () => {
@@ -26,5 +26,28 @@ describe('ルールの読み直し', () => {
   it('オカは（返し点−持ち点）×人数', () => {
     expect(oka(DEFAULT_RULES)).toBe(20);
     expect(oka(DEFAULT_SANMA_RULES)).toBe(15);
+  });
+});
+
+describe('三麻の初期値と100点棒なし', () => {
+  it('三麻の初期値は100点棒なし・ツモ損なし・本場1000点、ウマ±30も選べる', () => {
+    expect(DEFAULT_SANMA_RULES.noHundred).toBe(true);
+    expect(DEFAULT_SANMA_RULES.sanmaTsumo).toBe('split');
+    expect(DEFAULT_SANMA_RULES.honbaRon).toBe(1000);
+    expect(DEFAULT_SANMA_RULES.honbaTsumoEach).toBe(1000);
+    expect(UMA_PRESETS[3].some((p) => p.uma.join() === '30,0,-30')).toBe(true);
+  });
+
+  it('項目のない古い三麻の記録は、100点棒あり・ツモ損ありとして読む', () => {
+    const { noHundred: _n, sanmaTsumo: _s, ...old } = DEFAULT_SANMA_RULES;
+    const r = normalizeRules(old);
+    expect(r.noHundred).toBe(false);
+    expect(r.sanmaTsumo).toBe('loss');
+  });
+
+  it('100点棒なしは本場1000点・ツモ折半に直す。4人打ちでは使わない', () => {
+    const r = normalizeRules({ ...DEFAULT_SANMA_RULES, noHundred: true, honbaRon: 300, honbaTsumoEach: 100, sanmaTsumo: 'loss' });
+    expect([r.honbaRon, r.honbaTsumoEach, r.sanmaTsumo]).toEqual([1000, 1000, 'split']);
+    expect(normalizeRules({ ...DEFAULT_RULES, noHundred: true }).noHundred).toBe(false);
   });
 });

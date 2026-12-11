@@ -168,7 +168,7 @@ export function WinDialog({
             <div key={e.seat} className="chip">
               <button type="button" className="chip-main" onClick={() => setStep({ kind: 'value', index })}>
                 <strong>{name(e.seat)}</strong>
-                <span>{e.value ? handValueLabel(e.value) : ''}</span>
+                <span>{e.value ? handValueLabel(e.value, state.rules) : ''}</span>
                 <span className="chip-pay">{p}</span>
                 <span className="chip-edit">変更</span>
               </button>

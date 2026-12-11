@@ -150,3 +150,10 @@ export function removeFrom<T extends { names: Names; waiting?: string[] }>(setup
     waiting: setup.waiting?.filter((n) => !sameName(n, name)),
   };
 }
+
+/** 回り親：次の対局の起家（今の起家の下家。三麻は空席を飛ばす） */
+export function nextDealer(dealerSeat: Seat, players: 3 | 4, emptySeat?: Seat): Seat {
+  const seats = activeSeats(players, emptySeat);
+  const i = seats.indexOf(dealerSeat);
+  return seats[(i < 0 ? 0 : i + 1) % seats.length];
+}

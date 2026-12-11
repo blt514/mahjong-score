@@ -23,6 +23,12 @@ export interface PlayerResult {
   hands: number;
   wins: number;
   dealIns: number;
+  /** 立直した局の数（前の版の記録にはない） */
+  riichis?: number;
+  /** 立直した局で和了した数 */
+  riichiWins?: number;
+  /** 立直した局で放銃した数 */
+  riichiDealIns?: number;
 }
 
 /** 1回の対局の記録 */
@@ -65,6 +71,9 @@ export function countStats(events: readonly GameEvent[]): {
   hands: number;
   wins: number[];
   dealIns: number[];
+  riichis: number[];
+  riichiWins: number[];
+  riichiDealIns: number[];
 } | null {
   const [first, ...rest] = events;
   if (!first || first.type !== 'start') return null;
@@ -72,28 +81,39 @@ export function countStats(events: readonly GameEvent[]): {
   let hands = 0;
   const wins = [0, 0, 0, 0];
   const dealIns = [0, 0, 0, 0];
+  const riichis = [0, 0, 0, 0];
+  const riichiWins = [0, 0, 0, 0];
+  const riichiDealIns = [0, 0, 0, 0];
   for (const e of rest) {
     const next = applyEvent(state, e);
     // 受け付けられなかった出来事（終局後の和了など）は数えない
     const applied = next !== state;
+    // 局が終わったときに立直していた人（受け付ける前の状態で見る）
+    const inRiichi = state.seats.filter((s) => state.riichi[s]);
     if (applied && e.type === 'win') {
       hands += 1;
       const winners = new Set(e.winners.map((w) => w.seat).filter((s) => s !== e.loser));
       winners.forEach((s) => (wins[s] += 1));
       if (e.winType === 'ron' && e.loser !== undefined) dealIns[e.loser] += 1;
+      for (const s of inRiichi) {
+        riichis[s] += 1;
+        if (winners.has(s)) riichiWins[s] += 1;
+        if (e.winType === 'ron' && e.loser === s) riichiDealIns[s] += 1;
+      }
     } else if (applied && e.type === 'draw') {
       hands += 1;
+      for (const s of inRiichi) riichis[s] += 1;
     }
     state = next;
   }
-  return { state, hands, wins, dealIns };
+  return { state, hands, wins, dealIns, riichis, riichiWins, riichiDealIns };
 }
 
 /** 対局の記録を作る（partial：途中で終えた対局を、今の点数で入れるとき） */
 export function makeGameRecord(events: readonly GameEvent[], now: number, partial = false): GameRecord | null {
   const counted = countStats(events);
   if (!counted) return null;
-  const { state, hands, wins, dealIns } = counted;
+  const { state, hands, wins, dealIns, riichis, riichiWins, riichiDealIns } = counted;
   const fr = finalResult(state);
   return {
     id: events[0].id,
@@ -111,6 +131,9 @@ export function makeGameRecord(events: readonly GameEvent[], now: number, partia
       hands,
       wins: wins[seat],
       dealIns: dealIns[seat],
+      riichis: riichis[seat],
+      riichiWins: riichiWins[seat],
+      riichiDealIns: riichiDealIns[seat],
     })),
   };
 }
@@ -177,6 +200,11 @@ export interface PlayerTotal {
   hands: number;
   wins: number;
   dealIns: number;
+  /** 立直の数を記録している対局での局数（前の版の対局は除く） */
+  riichiHands: number;
+  riichis: number;
+  riichiWins: number;
+  riichiDealIns: number;
   /** 合計の順位（同点は同じ順位） */
   place: number;
   /** 同じ順位の人がほかにもいるか */
@@ -209,7 +237,23 @@ export function summarize(session: Session): SessionSummaryData {
     for (const r of g.results) {
       let p = map.get(r.key);
       if (!p) {
-        p = { key: r.key, name: r.name, total: 0, played: 0, rankCounts: [0, 0, 0, 0], avgRank: 0, hands: 0, wins: 0, dealIns: 0, place: 0, tie: false };
+        p = {
+          key: r.key,
+          name: r.name,
+          total: 0,
+          played: 0,
+          rankCounts: [0, 0, 0, 0],
+          avgRank: 0,
+          hands: 0,
+          wins: 0,
+          dealIns: 0,
+          riichiHands: 0,
+          riichis: 0,
+          riichiWins: 0,
+          riichiDealIns: 0,
+          place: 0,
+          tie: false,
+        };
         map.set(r.key, p);
       }
       p.name = r.name;
@@ -220,6 +264,13 @@ export function summarize(session: Session): SessionSummaryData {
       p.hands += r.hands;
       p.wins += r.wins;
       p.dealIns += r.dealIns;
+      // 前の版の記録（立直の数なし）は、リーチの成績に入れない
+      if (r.riichis !== undefined) {
+        p.riichiHands += r.hands;
+        p.riichis += r.riichis;
+        p.riichiWins += r.riichiWins ?? 0;
+        p.riichiDealIns += r.riichiDealIns ?? 0;
+      }
     }
   }
   // 登場順。合計が同じ人は、先に登場した人を前にする
@@ -300,6 +351,13 @@ export function sessionText(session: Session, mode: DateDisplay): string {
   lines.push('【成績】');
   for (const p of s.columns) {
     lines.push(`${p.name} 和了${p.wins}/${p.hands}局(${formatRate(p.wins, p.hands)}) 放銃${p.dealIns}(${formatRate(p.dealIns, p.hands)})`);
+  }
+  lines.push('');
+  lines.push('【リーチ】');
+  for (const p of s.columns) {
+    lines.push(
+      `${p.name} リーチ${p.riichis}回(${formatRate(p.riichis, p.riichiHands)}) 和了${formatRate(p.riichiWins, p.riichis)} 放銃${formatRate(p.riichiDealIns, p.riichis)}`,
+    );
   }
   return lines.join('\n');
 }

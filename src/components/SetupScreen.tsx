@@ -75,6 +75,7 @@ export function SetupScreen({
   useEffect(() => () => window.clearTimeout(flashTimer.current), []);
 
   const sanma = rules.players === 3;
+  const noHundred = sanma && rules.noHundred;
   const seats = activeSeats(rules.players, sanma ? emptySeat : undefined);
   const errors = validateRules(rules);
   const set = <K extends keyof Rules>(k: K, v: Rules[K]) => setRules({ ...rules, [k]: v });
@@ -146,6 +147,7 @@ export function SetupScreen({
     rules.length === 'tonpu' ? '東風' : '半荘',
     `${rules.startingPoints}点持ち${rules.returnPoints}返し`,
     `ウマ${umaLabel}`,
+    ...(sanma && rules.noHundred ? ['100点棒なし'] : []),
     ...(showRest ? [REST_RULE_LABEL[restRule]] : []),
   ].join('・');
 
@@ -386,24 +388,45 @@ export function SetupScreen({
               {noRotation && '（参加者が打つ人数以下、または名前なしの席があるときは入れ替えません）'}
             </p>
           )}
-          <label>
-            <span>本場の点数</span>
-            <select
-              value={honbaIndex}
-              onChange={(e) => {
-                const o = honbaOptions[Number(e.target.value)];
-                setRules({ ...rules, honbaRon: o.ron, honbaTsumoEach: o.tsumoEach });
-              }}
-            >
-              {honbaIndex < 0 && <option value={-1}>そのほか</option>}
-              {honbaOptions.map((o, i) => (
-                <option key={o.label} value={i}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
           {sanma && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={rules.noHundred}
+                onChange={(e) =>
+                  setRules(
+                    e.target.checked
+                      ? { ...rules, noHundred: true, sanmaTsumo: 'split', honbaRon: 1000, honbaTsumoEach: 1000 }
+                      : { ...rules, noHundred: false },
+                  )
+                }
+              />
+              <span>
+                100点棒なし（翻だけで計算）
+                <small className="check-note">支払いは1000点単位の点数表。ツモは北家分を折半、本場は1000点</small>
+              </span>
+            </label>
+          )}
+          {!noHundred && (
+            <label>
+              <span>本場の点数</span>
+              <select
+                value={honbaIndex}
+                onChange={(e) => {
+                  const o = honbaOptions[Number(e.target.value)];
+                  setRules({ ...rules, honbaRon: o.ron, honbaTsumoEach: o.tsumoEach });
+                }}
+              >
+                {honbaIndex < 0 && <option value={-1}>そのほか</option>}
+                {honbaOptions.map((o, i) => (
+                  <option key={o.label} value={i}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {sanma && !noHundred && (
             <label>
               <span>ツモの支払い</span>
               <select value={rules.sanmaTsumo} onChange={(e) => set('sanmaTsumo', e.target.value as Rules['sanmaTsumo'])}>
@@ -412,10 +435,12 @@ export function SetupScreen({
               </select>
             </label>
           )}
-          <label className="check">
-            <input type="checkbox" checked={rules.kiriageMangan} onChange={(e) => set('kiriageMangan', e.target.checked)} />
-            <span>切り上げ満貫（4翻30符・3翻60符を満貫に）</span>
-          </label>
+          {!noHundred && (
+            <label className="check">
+              <input type="checkbox" checked={rules.kiriageMangan} onChange={(e) => set('kiriageMangan', e.target.checked)} />
+              <span>切り上げ満貫（4翻30符・3翻60符を満貫に）</span>
+            </label>
+          )}
           <label className="check">
             <input type="checkbox" checked={rules.tobi} onChange={(e) => set('tobi', e.target.checked)} />
             <span>飛びあり（0点未満で終局）</span>

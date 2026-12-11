@@ -353,7 +353,14 @@ describe('ウマ・オカ（五捨六入）', () => {
 
 describe('三麻', () => {
   const sanma = (rules: Partial<Rules> = {}, dealer: Seat = 0, empty: Seat = 3) =>
-    makeEvent({ type: 'start', rules: { ...DEFAULT_SANMA_RULES, ...rules }, names: ['', '', '', ''], dealerSeat: dealer, emptySeat: empty });
+    makeEvent({
+      type: 'start',
+      // ここのテストは100点棒あり・ツモ損ありの計算を確かめる（100点棒なしは別のテスト）
+      rules: { ...DEFAULT_SANMA_RULES, noHundred: false, sanmaTsumo: 'loss', ...rules },
+      names: ['', '', '', ''],
+      dealerSeat: dealer,
+      emptySeat: empty,
+    });
 
   it('空席を除いた3人で始まり、各場は3局', () => {
     const s = run(sanma({}, 2, 0));

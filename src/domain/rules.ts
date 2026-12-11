@@ -33,6 +33,11 @@ export interface Rules {
   extensionTarget: number;
   /** 三麻のツモの支払い */
   sanmaTsumo: SanmaTsumo;
+  /**
+   * 三麻の100点棒なし。翻だけで決まる1000点単位の点数表で支払う（符は使わない）。
+   * ツモは北家分の折半、本場は1000点に固定。4人打ちでは常に false。
+   */
+  noHundred: boolean;
 }
 
 export const DEFAULT_RULES: Rules = {
@@ -48,6 +53,7 @@ export const DEFAULT_RULES: Rules = {
   extension: true,
   extensionTarget: 30000,
   sanmaTsumo: 'loss',
+  noHundred: false,
 };
 
 export const DEFAULT_SANMA_RULES: Rules = {
@@ -59,7 +65,8 @@ export const DEFAULT_SANMA_RULES: Rules = {
   honbaRon: 1000,
   honbaTsumoEach: 1000,
   extensionTarget: 40000,
-  sanmaTsumo: 'loss',
+  sanmaTsumo: 'split',
+  noHundred: true,
 };
 
 export function defaultRules(players: PlayerCount): Rules {
@@ -84,6 +91,7 @@ export const UMA_PRESETS: Record<PlayerCount, UmaPreset[]> = {
     { label: '±10', uma: [10, 0, -10] },
     { label: '±15', uma: [15, 0, -15] },
     { label: '±20', uma: [20, 0, -20] },
+    { label: '±30', uma: [30, 0, -30] },
   ],
 };
 
@@ -100,7 +108,7 @@ export const HONBA_OPTIONS: Record<PlayerCount, HonbaOption[]> = {
     { label: '1500点（ツモは各500点）', ron: 1500, tsumoEach: 500 },
   ],
   3: [
-    { label: '1000点（ロンは1000点、ツモは各自1000点）', ron: 1000, tsumoEach: 1000 },
+    { label: '1000点（ツモは各自1000点）', ron: 1000, tsumoEach: 1000 },
     { label: '200点（ツモは各100点）', ron: 200, tsumoEach: 100 },
   ],
 };
@@ -144,7 +152,15 @@ export function normalizeRules(raw: unknown): Rules {
     merged.honbaTsumoEach = r.honbaValue / 3;
   }
   if (!Array.isArray(r.uma) || r.uma.length !== players || !r.uma.every(isNum)) merged.uma = [...base.uma];
-  if (r.sanmaTsumo !== 'loss' && r.sanmaTsumo !== 'split') merged.sanmaTsumo = base.sanmaTsumo;
+  // 項目がない古い記録は、その項目ができる前の計算のまま読む（初期値を変えても点数が変わらないように）
+  if (r.sanmaTsumo !== 'loss' && r.sanmaTsumo !== 'split') merged.sanmaTsumo = 'loss';
+  merged.noHundred = players === 3 && r.noHundred === true;
+  if (merged.noHundred) {
+    // 100点棒なしは、ツモは折半、本場は1000点に固定
+    merged.sanmaTsumo = 'split';
+    merged.honbaRon = 1000;
+    merged.honbaTsumoEach = 1000;
+  }
   if (r.length !== 'tonpu' && r.length !== 'hanchan') merged.length = base.length;
   return merged;
 }

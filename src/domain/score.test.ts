@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   FU_LIST,
   hanfuOptions,
+  handValueLabel,
+  noHundredOptions,
   isValidHanFu,
   payment,
   paymentLabel,
@@ -124,5 +126,69 @@ describe('点数で選ぶボタン', () => {
     expect(texts[0]).toBe('1000');
     expect(opts.find((o) => o.paymentText === '2000')?.label).toContain('1翻60符');
     expect(opts.find((o) => o.paymentText === '2000')?.label).toContain('2翻30符');
+  });
+});
+
+describe('三麻の100点棒なし', () => {
+  const nh = { kiriageMangan: false, players: 3 as const, noHundred: true };
+  const lim = (limit: 'mangan' | 'haneman' | 'baiman' | 'sanbaiman' | 'yakuman', multiplier?: number): HandValue => ({
+    kind: 'limit',
+    limit,
+    multiplier,
+  });
+  const row = (v: HandValue) => [
+    paymentLabel(payment(v, 'ron', true, nh)),
+    paymentLabel(payment(v, 'tsumo', true, nh)),
+    paymentLabel(payment(v, 'ron', false, nh)),
+    paymentLabel(payment(v, 'tsumo', false, nh)),
+  ];
+
+  it.each([
+    ['1翻', hf(1, 30), [2000, 1000, 1000, 1000, 1000]],
+    ['2翻', hf(2, 30), [4000, 2000, 3000, 1000, 2000]],
+    ['3翻', hf(3, 30), [6000, 3000, 4000, 1000, 3000]],
+    ['4翻は満貫', hf(4, 30), [12000, 6000, 8000, 3000, 5000]],
+    ['満貫', lim('mangan'), [12000, 6000, 8000, 3000, 5000]],
+    ['跳満', lim('haneman'), [18000, 9000, 12000, 4000, 8000]],
+    ['倍満', lim('baiman'), [24000, 12000, 16000, 6000, 10000]],
+    ['三倍満', lim('sanbaiman'), [36000, 18000, 24000, 8000, 16000]],
+    ['役満', lim('yakuman', 1), [48000, 24000, 32000, 12000, 20000]],
+    ['ダブル役満', lim('yakuman', 2), [96000, 48000, 64000, 24000, 40000]],
+  ] as const)('%s', (_l, v, [dr, dt, cr, cc, cd]) => {
+    expect(row(v as HandValue)).toEqual([
+      paymentLabel({ type: 'ron', amount: dr }),
+      paymentLabel({ type: 'tsumoDealer', each: dt }),
+      paymentLabel({ type: 'ron', amount: cr }),
+      paymentLabel({ type: 'tsumoNonDealer', fromNonDealer: cc, fromDealer: cd }),
+    ]);
+  });
+
+  it('符は使わない（1翻110符も1翻と同じ）', () => {
+    expect(payment(hf(1, 110), 'ron', false, nh)).toEqual(payment(hf(1, 30), 'ron', false, nh));
+  });
+
+  it.each([
+    [5, 'mangan'],
+    [6, 'haneman'],
+    [7, 'haneman'],
+    [8, 'baiman'],
+    [10, 'baiman'],
+    [11, 'sanbaiman'],
+    [12, 'sanbaiman'],
+    [13, 'yakuman'],
+  ] as const)('%i翻は表の %s の行', (han, limit) => {
+    expect(payment(hf(han, 30), 'ron', false, nh)).toEqual(payment(lim(limit, 1), 'ron', false, nh));
+  });
+
+  it('4人打ちでは使わない', () => {
+    expect(payment(hf(1, 30), 'ron', false, { ...nh, players: 4 })).toEqual({ type: 'ron', amount: 1000 });
+    expect(payment(hf(2, 30), 'ron', false, { ...nh, players: 4 })).toEqual({ type: 'ron', amount: 2000 });
+  });
+
+  it('ボタンは翻だけ。4翻は満貫として出す', () => {
+    const labels = noHundredOptions('ron', false, nh).map((o) => o.label);
+    expect(labels.slice(0, 5)).toEqual(['1翻', '2翻', '3翻', '満貫（4翻）', '跳満']);
+    expect(handValueLabel(hf(2, 30), nh)).toBe('2翻');
+    expect(handValueLabel(hf(2, 30))).toBe('2翻30符');
   });
 });

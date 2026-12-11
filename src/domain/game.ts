@@ -369,7 +369,7 @@ export function describeEvent(before: GameState, e: GameEvent): string {
       const dealer = dealerSeat(before);
       const parts = e.winners.map((w) => {
         const p = payment(w.value, e.winType, w.seat === dealer, before.rules);
-        return `${name(w.seat)} ${e.winType === 'ron' ? 'ロン' : 'ツモ'} ${handValueLabel(w.value)} ${paymentLabel(p)}`;
+        return `${name(w.seat)} ${e.winType === 'ron' ? 'ロン' : 'ツモ'} ${handValueLabel(w.value, before.rules)} ${paymentLabel(p)}`;
       });
       const from = e.winType === 'ron' && e.loser !== undefined ? `（${name(e.loser)}から）` : '';
       return parts.join('、') + from;
