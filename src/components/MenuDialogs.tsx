@@ -49,6 +49,8 @@ export function CenterMenu({
   onEdit,
   onUndo,
   onSettings,
+  onShare,
+  sharing,
   onClose,
   ended,
 }: {
@@ -58,6 +60,9 @@ export function CenterMenu({
   onEdit: () => void;
   onUndo: () => void;
   onSettings: () => void;
+  /** みんなのスマホで見る（共有の機能を出さないときは undefined） */
+  onShare?: () => void;
+  sharing?: boolean;
   onClose: () => void;
   ended: boolean;
 }) {
@@ -77,6 +82,11 @@ export function CenterMenu({
         <button type="button" className="btn big" onClick={onSettings}>
           設定
         </button>
+        {onShare && (
+          <button type="button" className="btn big" onClick={onShare}>
+            {sharing ? '共有中（QR を出す）' : 'みんなのスマホで見る'}
+          </button>
+        )}
       </div>
     </Dialog>
   );

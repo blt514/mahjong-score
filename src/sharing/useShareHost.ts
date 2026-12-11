@@ -1,0 +1,141 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { GameEvent } from '../domain/events';
+import { describeEvent, replay, type GameState } from '../domain/game';
+import { newRoomId, ROOM_ID_PATTERN, shareView } from '../domain/share';
+import { loadFirebase } from './client';
+
+/** 卓のスマホに覚えておく共有の状態 */
+interface ShareMemo {
+  /** 共有中の部屋（共有していなければ null） */
+  roomId: string | null;
+  /** 作った部屋の番号（消し忘れを後で消すため） */
+  created: string[];
+}
+
+const KEY = 'mjsk.share';
+
+function loadMemo(): ShareMemo {
+  try {
+    const x = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<ShareMemo> | null;
+    const ok = (id: unknown): id is string => typeof id === 'string' && ROOM_ID_PATTERN.test(id);
+    return {
+      roomId: ok(x?.roomId) ? x.roomId : null,
+      created: Array.isArray(x?.created) ? x.created.filter(ok).slice(-20) : [],
+    };
+  } catch {
+    return { roomId: null, created: [] };
+  }
+}
+
+function saveMemo(m: ShareMemo) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(m));
+  } catch {
+    // 保存できなくても共有は続ける
+  }
+}
+
+/** 直前の出来事の説明 */
+function lastText(events: GameEvent[]): string {
+  if (events.length <= 1) return '対局開始';
+  const before = replay(events.slice(0, -1));
+  return before ? describeEvent(before, events[events.length - 1]) : '';
+}
+
+export type ShareStatus = 'off' | 'sending' | 'sent' | 'error';
+
+/**
+ * 卓のスマホ：共有中なら、点数が動くたびに部屋を書き換える（続けて動いたときは0.3秒まとめる）。
+ * アプリを開き直しても、共有中なら続ける。
+ */
+export function useShareHost(state: GameState | null, events: GameEvent[] | null) {
+  const [memo, setMemo] = useState<ShareMemo>(loadMemo);
+  const [status, setStatus] = useState<ShareStatus>(memo.roomId ? 'sending' : 'off');
+  const [notice, setNotice] = useState<string | undefined>();
+  const memoRef = useRef(memo);
+  memoRef.current = memo;
+
+  const update = (m: ShareMemo) => {
+    saveMemo(m);
+    setMemo(m);
+  };
+
+  const roomId = memo.roomId;
+  const view = useMemo(() => (roomId && state && events ? shareView(state, lastText(events)) : null), [roomId, state, events]);
+  const viewKey = view ? JSON.stringify(view) : '';
+
+  useEffect(() => {
+    if (!roomId || !view) return;
+    setStatus('sending');
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const fb = await loadFirebase();
+        try {
+          await fb.writeRoom(roomId, view);
+          if (!cancelled) setStatus('sent');
+        } catch (e) {
+          if (cancelled) return;
+          if (fb.isPermissionDenied(e)) {
+            // 匿名の利用者が変わり、前の部屋に書けなくなった。新しい部屋に移る
+            const next = newRoomId();
+            const m = memoRef.current;
+            update({ roomId: next, created: [...m.created, next] });
+            setNotice('QR が変わりました。参加者に読み直してもらってください');
+          } else setStatus('error');
+        }
+      } catch {
+        if (!cancelled) setStatus('error');
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // view の中身が変わったときだけ書く
+  }, [roomId, viewKey]);
+
+  /** 消し忘れた自分の部屋を消す（消せたものは覚えておく一覧から外す） */
+  const cleanup = async (keep: string | null) => {
+    const fb = await loadFirebase();
+    const left: string[] = [];
+    for (const id of memoRef.current.created) {
+      if (id === keep) continue;
+      try {
+        await fb.deleteRoom(id);
+      } catch {
+        left.push(id);
+      }
+    }
+    return left;
+  };
+
+  const start = async () => {
+    const id = newRoomId();
+    let left = memoRef.current.created;
+    try {
+      left = await cleanup(null);
+    } catch {
+      // 片付けに失敗しても共有は始める
+    }
+    setNotice(undefined);
+    update({ roomId: id, created: [...left, id] });
+  };
+
+  const stop = async () => {
+    const id = memoRef.current.roomId;
+    update({ ...memoRef.current, roomId: null });
+    setStatus('off');
+    setNotice(undefined);
+    if (!id) return;
+    try {
+      const fb = await loadFirebase();
+      await fb.deleteRoom(id);
+      update({ roomId: memoRef.current.roomId, created: memoRef.current.created.filter((x) => x !== id) });
+    } catch {
+      // 消せなかった部屋は覚えておき、次に共有を始めるときに消す
+    }
+  };
+
+  return { roomId, status, notice, clearNotice: () => setNotice(undefined), start, stop };
+}

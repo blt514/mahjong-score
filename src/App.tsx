@@ -6,6 +6,9 @@ import { ManualEditDialog } from './components/ManualEditDialog';
 import { CenterMenu, ResultDialog, SeatMenu, UndoDialog } from './components/MenuDialogs';
 import { EndSessionDialog } from './components/EndSessionDialog';
 import { HistoryScreen } from './components/HistoryScreen';
+import { ShareDialog } from './components/ShareDialog';
+import { SHARING_AVAILABLE } from './sharing/client';
+import { useShareHost } from './sharing/useShareHost';
 import { ParticipantsDialog } from './components/ParticipantsDialog';
 import { SessionSummary } from './components/SessionSummary';
 import { seatRotation } from './components/Rotated';
@@ -56,6 +59,7 @@ type Modal =
   | { kind: 'seatMenu'; seat: SeatNo }
   | { kind: 'win'; seat: SeatNo; winType: WinType }
   | { kind: 'centerMenu'; deg: number }
+  | { kind: 'share'; deg: number }
   | { kind: 'draw'; deg: number }
   | { kind: 'edit'; deg: number }
   | { kind: 'undo'; deg: number }
@@ -158,6 +162,7 @@ export default function App() {
   const state = useMemo(() => (events ? replay(events) : null), [events]);
   const landscape = useOrientationGuard();
   const wakeLock = useWakeLock(state !== null && !state.ended);
+  const share = useShareHost(state, events);
   const {
     needRefresh: [needRefresh],
     updateServiceWorker,
@@ -233,6 +238,8 @@ export default function App() {
 
   /** 対局を終了して、今日の結果をまとめる */
   const endSession = (includeCurrent: boolean) => {
+    // 対局を終了して集計したら、共有もやめて部屋を消す
+    if (share.roomId) void share.stop();
     const now = Date.now();
     const undoState = { session, events };
     let s = syncSession(session, history, events, now);
@@ -469,8 +476,13 @@ export default function App() {
           onTap={(deg) => setModal(state.ended ? { kind: 'result', deg: centerDeg(deg) } : { kind: 'centerMenu', deg: centerDeg(deg) })}
         />
       </div>
-      {(saveFailed || wakeLock === 'failed' || wakeLock === 'unsupported') && (
+      {(saveFailed || wakeLock === 'failed' || wakeLock === 'unsupported' || share.roomId) && (
         <div className="status-line">
+          {share.roomId && (
+            <button type="button" className={`share-badge ${share.status === 'error' || share.notice ? 'warn' : ''}`} onClick={() => setModal({ kind: 'share', deg: 0 })}>
+              {share.notice ? '共有中・QR が変わりました' : share.status === 'error' ? '共有中・送れていません' : '共有中'}
+            </button>
+          )}
           {saveFailed && <span className="save-failed">⚠ 保存できませんでした</span>}
           {wakeLock !== 'active' && wakeLock !== 'idle' && <span>画面の自動消灯を止められません</span>}
         </div>
@@ -510,7 +522,26 @@ export default function App() {
           onEdit={() => setModal({ kind: 'edit', deg: modal.deg })}
           onUndo={() => setModal({ kind: 'undo', deg: modal.deg })}
           onSettings={() => setModal({ kind: 'settings', deg: modal.deg })}
+          onShare={SHARING_AVAILABLE ? () => setModal({ kind: 'share', deg: modal.deg }) : undefined}
+          sharing={share.roomId !== null}
           onClose={close}
+        />
+      )}
+      {modal.kind === 'share' && (
+        <ShareDialog
+          deg={modal.deg}
+          roomId={share.roomId}
+          status={share.status}
+          notice={share.notice}
+          onStart={() => void share.start()}
+          onStop={() => {
+            void share.stop();
+            close();
+          }}
+          onClose={() => {
+            share.clearNotice();
+            close();
+          }}
         />
       )}
       {modal.kind === 'draw' && (

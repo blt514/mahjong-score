@@ -1,9 +1,20 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { FIREBASE_CONFIG } from './src/sharing/firebaseConfig';
 
 // GitHub Pages などのサブパスで公開する場合は、環境変数 BASE_PATH に "/リポジトリ名/" を入れてビルドする
 const base = process.env.BASE_PATH ?? '/';
+
+/**
+ * みんなのスマホで見る（Firebase）の通信先。自分のデータベースのホスト名と、匿名ログインの先だけを許す
+ * （*.firebaseio.com のような広い指定は、ほかの人の Firebase にもデータを送れる道になるため使わない）。
+ */
+const firebaseHosts = (() => {
+  if (!FIREBASE_CONFIG) return [];
+  const host = new URL(FIREBASE_CONFIG.databaseURL).host;
+  return [`https://${host}`, `wss://${host}`, 'https://identitytoolkit.googleapis.com', 'https://securetoken.googleapis.com'];
+})();
 
 /**
  * 読み込める先を自分のサイトだけに制限する（CSP）。
@@ -14,7 +25,7 @@ const CSP = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' blob: data:",
-  "connect-src 'self'",
+  ["connect-src 'self'", ...firebaseHosts].join(' '),
   "manifest-src 'self'",
   "worker-src 'self'",
   "base-uri 'self'",
