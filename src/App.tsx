@@ -11,7 +11,8 @@ import { SHARING_AVAILABLE } from './sharing/client';
 import { useShareHost } from './sharing/useShareHost';
 import { ParticipantsDialog } from './components/ParticipantsDialog';
 import { SessionSummary } from './components/SessionSummary';
-import { Rotated, seatRotation } from './components/Rotated';
+import { seatRotation } from './components/Rotated';
+import { TableFrame, useScreenDeg } from './components/TableFrame';
 import { Seat } from './components/Seat';
 import { SettingsDialog } from './components/SettingsDialog';
 import { SetupScreen } from './components/SetupScreen';
@@ -29,7 +30,7 @@ import {
   type Session,
 } from './domain/session';
 import type { WinType } from './domain/score';
-import { useOrientationGuard, usePortraitViewport } from './hooks/useOrientationGuard';
+import { useOrientationGuard } from './hooks/useOrientationGuard';
 import { useWakeLock } from './hooks/useWakeLock';
 import {
   clearGame,
@@ -162,7 +163,8 @@ export default function App() {
 
   const state = useMemo(() => (events ? replay(events) : null), [events]);
   const landscape = useOrientationGuard();
-  const portraitViewport = usePortraitViewport();
+  // 横向きの対局画面のときの、画面全体の回転（縦長の画面なら -90 度）
+  const screenDeg = useScreenDeg(prefs.tableOrientation === 'landscape');
   const wakeLock = useWakeLock(state !== null && !state.ended);
   const share = useShareHost(state, events, gameNumber(session, events?.[0]?.id));
   const {
@@ -456,7 +458,6 @@ export default function App() {
   }
 
   // 横長の画面で、スマホの画面が縦長のまま（自動回転がオフ・まだ回していない）なら、画面全体を -90 度回して描く
-  const screenDeg = landscapeLayout && portraitViewport ? -90 : 0;
   // 横長の画面では、入力画面は全部、画面と同じ向きで開く（各席の人の向きにはしない）
   const playerMode = prefs.dialogOrientation === 'player' && !landscapeLayout;
   /** 区画からの操作の向き */
@@ -525,11 +526,7 @@ export default function App() {
   return (
     <div className={landscapeLayout ? 'app landscape' : 'app'}>
       {landscapeLayout ? (
-        <div className="app-frame">
-          <Rotated deg={screenDeg}>
-            <div className="app-inner">{screen}</div>
-          </Rotated>
-        </div>
+        <TableFrame deg={screenDeg}>{screen}</TableFrame>
       ) : (
         screen
       )}

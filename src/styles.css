@@ -213,6 +213,9 @@ h3 {
 .seat.upright .u-head {
   grid-row: 3;
   grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
   max-width: 100%;
   margin-bottom: 0.6vmin;
 }
@@ -494,6 +497,20 @@ h3 {
   white-space: nowrap;
   color: var(--text-dim);
 }
+/* 名前の行が席の幅より長いときは、名前だけを「…」で縮め、風・親・順位は縮めない */
+.seat-head {
+  min-width: 0;
+  max-width: 100%;
+}
+.seat-head > .wind,
+.seat-head > .dealer-badge,
+.seat-head > .rank-badge {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.seat-head > .seat-name {
+  min-width: 0;
+}
 .rank-badge {
   background: var(--text);
   color: var(--bg);
@@ -536,11 +553,12 @@ h3 {
   transform: translate(-50%, -50%);
 }
 
+/* 点数の増減は、下家との差の欄（席の幅の3分の1くらい）に収まるよう、席の幅（cqw）でも抑える。卓の向こうからも読めるよう 14px より小さくしない */
 .delta {
-  font-size: min(6vmin, 20cqh);
+  font-size: max(14px, min(6vmin, 20cqh, 5.5cqw));
   white-space: nowrap;
   font-weight: 800;
-  padding: 0.6vmin 1.6vmin;
+  padding: 0.6vmin 1vmin;
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.55);
   animation: fade 4s ease forwards;
@@ -642,8 +660,9 @@ h3 {
 
 .status-line {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 12px;
+  gap: 2px 12px;
   font-size: 12px;
   color: var(--text-dim);
   padding: 2px 0 4px;
@@ -742,6 +761,34 @@ h3 {
   border-radius: 16px;
   overflow: hidden;
 }
+/* 回したあとの入力画面の大きさで、並べ方を変えられるようにする（.dialog 自体の並べ方を @container で決めるため） */
+.dialog-rot {
+  container-type: size;
+}
+/* 高さが足りないとき（横向き）は、本文を左・下のボタンを右に並べる。ボタンの説明文は押し間違いを防ぐので隠さない */
+@container (max-height: 420px) {
+  .dialog.split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .dialog.split > .dialog-header {
+    grid-column: 1 / -1;
+  }
+  .dialog.split > .dialog-footer {
+    min-height: 0;
+    overflow-y: auto;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    overscroll-behavior: contain;
+  }
+  .dialog.split .result-list li {
+    padding: 6px 10px;
+  }
+  .dialog.split .result-actions {
+    gap: 6px;
+  }
+}
 .dialog-header {
   display: flex;
   align-items: center;
@@ -778,6 +825,10 @@ h3 {
   flex-direction: column;
   gap: 12px;
   overscroll-behavior: contain;
+}
+/* 中身は縮めない（縮むと下が隠れる）。入りきらないときは本文をスクロールして見る */
+.dialog-body > * {
+  flex-shrink: 0;
 }
 .dialog-footer {
   display: flex;
@@ -1444,6 +1495,15 @@ h3 {
   .menu-list .btn.big.draw {
     grid-column: 1 / -1;
   }
+}
+/* iPhone のホーム画面アプリの横向きは、さらに高さが低い。幅があれば3列にして、最後のボタンまで1画面に入れる */
+@container (max-height: 420px) and (min-width: 560px) {
+  .menu-list {
+    grid-template-columns: 1fr 1fr 1fr;
+    max-width: 760px;
+  }
+}
+@container (max-height: 420px) {
   .seat-menu-list {
     gap: 8px;
   }
@@ -2167,8 +2227,13 @@ h3 {
   border: 1px solid var(--accent);
   font-weight: 700;
 }
+.share-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
 .share-lead {
-  margin: 0 0 6px;
+  margin: 0;
   text-align: center;
   font-weight: 700;
 }
@@ -2189,7 +2254,34 @@ h3 {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 8px;
+}
+/* 高さが足りないとき（横向きの画面など）：QR を左、文を右に並べる。QR は入力画面の高さに合わせる（見出しと下のボタンの行の分を引く）。
+   160px より小さくはしない（それより低い画面では、本文をスクロールして見る） */
+@container (max-height: 420px) {
+  .share-layout {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto 1fr;
+    column-gap: 16px;
+    align-items: start;
+  }
+  .share-layout > * {
+    grid-column: 2;
+  }
+  .share-layout > .share-qr {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    min-height: 0;
+    align-self: start;
+  }
+  .share-qr img {
+    width: clamp(160px, calc(100cqh - 150px), 280px);
+  }
+  .share-lead {
+    text-align: left;
+  }
+  .share-url .btn.small {
+    min-height: 48px;
+  }
 }
 .share-url code {
   flex: 1;
@@ -2237,6 +2329,23 @@ h3 {
   justify-content: space-between;
   align-items: center;
   padding: 2px 10px 4px;
+}
+/* 下の行のボタンは見た目は小さいまま、押せる範囲を上下に広げる（高さ 44px ほど） */
+.watch-actions {
+  display: flex;
+  gap: 8px;
+}
+.watch-status .share-badge {
+  position: relative;
+}
+.watch-status .share-badge::after {
+  content: '';
+  position: absolute;
+  inset: -12px -4px;
+}
+/* 縦向きのまま横にしたとき：参加者は点数が見えなくなるので、横向きにするボタンを先に大きく出す */
+.watch-rotate .btn {
+  margin-bottom: 8px;
 }
 .watch-warn {
   color: var(--accent);

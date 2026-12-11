@@ -223,6 +223,11 @@ export function parseWatchHash(hash: string): string | null | undefined {
   return ROOM_ID_PATTERN.test(m[1]) ? m[1] : null;
 }
 
+/** 参加者のスマホに覚えておいた、見る画面の向き。「landscape」以外（知らない値・覚えていない）は縦向き */
+export function parseWatchOrientation(raw: string | null): 'portrait' | 'landscape' {
+  return raw === 'landscape' ? 'landscape' : 'portrait';
+}
+
 /** 見る画面の URL */
 export function watchUrl(base: string, roomId: string): string {
   return `${base.replace(/#.*$/, '')}#watch=${roomId}`;

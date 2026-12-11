@@ -12,8 +12,11 @@ export function Dialog({
   onClose,
   children,
   footer,
+  className,
 }: {
   deg: number;
+  /** 'split'：高さが足りないとき（横向き）は、本文を左・下のボタンを右に並べる */
+  className?: string;
   title: string;
   onClose: () => void;
   children: ReactNode;
@@ -22,8 +25,8 @@ export function Dialog({
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label={title}>
       <div className="overlay-safe">
-        <Rotated deg={deg}>
-          <div className="dialog">
+        <Rotated deg={deg} className="dialog-rot">
+          <div className={className ? `dialog ${className}` : 'dialog'}>
             <header className="dialog-header">
               <h2>{title}</h2>
               <button type="button" className="dialog-close" onClick={onClose} aria-label="閉じる">

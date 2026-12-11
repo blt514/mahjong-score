@@ -6,6 +6,7 @@ import {
   newRoomId,
   parseShareView,
   parseWatchHash,
+  parseWatchOrientation,
   ROOM_ID_PATTERN,
   rotateState,
   shareView,
@@ -193,3 +194,11 @@ describe('部屋番号とURL', () => {
   });
 });
 
+describe('見る画面の向き', () => {
+  it('横向きを覚えていれば横向き、それ以外は縦向き', () => {
+    expect(parseWatchOrientation('landscape')).toBe('landscape');
+    expect(parseWatchOrientation('portrait')).toBe('portrait');
+    expect(parseWatchOrientation(null)).toBe('portrait');
+    expect(parseWatchOrientation('sideways')).toBe('portrait');
+  });
+});

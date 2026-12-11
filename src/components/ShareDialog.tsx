@@ -96,22 +96,25 @@ export function ShareDialog({
         </>
       }
     >
-      {notice && <p className="rest-band">{notice}</p>}
-      <p className="share-lead">スマホのカメラで読み取ってください</p>
-      <div className="share-qr">{qr ? <img src={qr} alt="見る画面の QR コード" /> : <span>QR を作っています…</span>}</div>
-      <div className="share-url">
-        <code>{url}</code>
-        <button type="button" className="btn small" onClick={copy}>
-          {copied ? 'コピーしました' : 'URL をコピー'}
-        </button>
+      {/* 縦長では上から順に並べる。高さが足りないとき（横向き）は、QR を左、文を右に並べる（styles.css） */}
+      <div className="share-layout">
+        {notice && <p className="rest-band share-notice">{notice}</p>}
+        <p className="share-lead">スマホのカメラで読み取ってください</p>
+        <div className="share-qr">{qr ? <img src={qr} alt="見る画面の QR コード" /> : <span>QR を作っています…</span>}</div>
+        <div className="share-url">
+          <code>{url}</code>
+          <button type="button" className="btn small" onClick={copy}>
+            {copied ? 'コピーしました' : 'URL をコピー'}
+          </button>
+        </div>
+        <p className="hint share-status">
+          {status === 'error'
+            ? '⚠ 送れていません。ネットにつながっているか確かめてください'
+            : status === 'sent'
+              ? '点数が動くと、参加者の画面も変わります'
+              : '送っています…'}
+        </p>
       </div>
-      <p className="hint">
-        {status === 'error'
-          ? '⚠ 送れていません。ネットにつながっているか確かめてください'
-          : status === 'sent'
-            ? '点数が動くと、参加者の画面も変わります'
-            : '送っています…'}
-      </p>
     </Dialog>
   );
 }

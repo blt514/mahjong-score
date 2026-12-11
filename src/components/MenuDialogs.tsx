@@ -192,6 +192,7 @@ export function ResultDialog({
   return (
     <Dialog
       deg={deg}
+      className="split"
       title={`第${gameNo}回 ${END_REASON[state.endReason ?? 'finished']}`}
       onClose={onClose}
       footer={

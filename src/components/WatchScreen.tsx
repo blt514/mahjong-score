@@ -2,19 +2,24 @@ import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 
 import type { Seat as SeatNo } from '../domain/events';
 import {
   parseShareView,
+  parseWatchOrientation,
   rotateState,
   shouldFlash,
   toGameState,
   VERSION_MISMATCH,
   type ShareView,
 } from '../domain/share';
+import { useOrientationGuard } from '../hooks/useOrientationGuard';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { loadFirebase } from '../sharing/client';
 import { CenterPanel } from './CenterPanel';
 import { Seat } from './Seat';
+import { TableFrame, useScreenDeg } from './TableFrame';
 
 /** 参加者のスマホに覚えておく、自分の名前（卓のスマホのデータとは別のキー） */
 const ME_KEY = 'mjsk.watch.me';
+/** 参加者のスマホに覚えておく、見る画面の向き（卓のスマホの設定とは別のキー） */
+const ORIENTATION_KEY = 'mjsk.watch.orientation';
 /** 見ているだけ */
 const NONE = '\u0000none';
 /** 卓のスマホは1分ごとに書き直すので、3分届かなければ「少し前の点数」 */
@@ -41,6 +46,22 @@ const saveMe = (v: string | null) => {
   }
 };
 
+type Orientation = 'portrait' | 'landscape';
+const loadOrientation = (): Orientation => {
+  try {
+    return parseWatchOrientation(localStorage.getItem(ORIENTATION_KEY));
+  } catch {
+    return 'portrait';
+  }
+};
+const saveOrientation = (v: Orientation) => {
+  try {
+    localStorage.setItem(ORIENTATION_KEY, v);
+  } catch {
+    // 覚えられなくても、開いている間は切り替えられる
+  }
+};
+
 const pad = (n: number) => String(n).padStart(2, '0');
 const timeLabel = (t: number) => {
   const d = new Date(t);
@@ -58,9 +79,14 @@ function WatchScreen({ roomId }: { roomId: string }) {
   const [me, setMe] = useState<string | null>(loadMe);
   const [now, setNow] = useState(() => Date.now());
   const [flashing, setFlashing] = useState(false);
+  const [orientation, setOrientation] = useState<Orientation>(loadOrientation);
   const lastN = useRef<number | null>(null);
   const flashTimer = useRef<number | undefined>(undefined);
   useWakeLock(true);
+  // フックは、画面を出し分ける下の return より前で呼ぶ
+  const landscapeLayout = orientation === 'landscape';
+  const screenDeg = useScreenDeg(landscapeLayout);
+  const turnedSideways = useOrientationGuard();
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -127,6 +153,10 @@ function WatchScreen({ roomId }: { roomId: string }) {
     saveMe(v);
     setMe(v);
   };
+  const changeOrientation = (v: Orientation) => {
+    saveOrientation(v);
+    setOrientation(v);
+  };
 
   if (phase === 'old') {
     return (
@@ -189,8 +219,23 @@ function WatchScreen({ roomId }: { roomId: string }) {
         ? '少し前の点数です'
         : '';
 
-  return (
-    <div className={`app watch-table ${ended ? 'ended' : ''}`}>
+  // 縦向きの画面のまま、スマホを横にしたとき（縦向き用のマス目のまま横長に描くと崩れるので、案内を出す）
+  if (turnedSideways && !landscapeLayout) {
+    return (
+      <div className="rotate-notice watch-rotate">
+        <button type="button" className="btn primary big" onClick={() => changeOrientation('landscape')}>
+          横向きの画面にする
+        </button>
+        <span className="rotate-icon" aria-hidden="true">
+          ⟲
+        </span>
+        スマホを縦に戻してください
+      </div>
+    );
+  }
+
+  const screen = (
+    <>
       <div className="table">
         {SEATS.map((seat) => (
           <Seat
@@ -202,6 +247,7 @@ function WatchScreen({ roomId }: { roomId: string }) {
             showRiichiCancel={false}
             onTap={noop}
             onRiichiCancel={noop}
+            upright={landscapeLayout}
             readOnly
           />
         ))}
@@ -221,11 +267,25 @@ function WatchScreen({ roomId }: { roomId: string }) {
         ) : (
           updatedAt !== null && <span>{timeLabel(updatedAt)} 更新</span>
         )}
-        <button type="button" className="share-badge" onClick={() => choose(null)}>
-          名前を選び直す
-        </button>
+        <span className="watch-actions">
+          <button
+            type="button"
+            className="share-badge"
+            onClick={() => changeOrientation(landscapeLayout ? 'portrait' : 'landscape')}
+          >
+            {landscapeLayout ? '縦向きにする' : '横向きにする'}
+          </button>
+          <button type="button" className="share-badge" onClick={() => choose(null)}>
+            名前を選び直す
+          </button>
+        </span>
       </div>
-    </div>
+    </>
+  );
+
+  const rootClass = `app watch-table${landscapeLayout ? ' landscape' : ''}${ended ? ' ended' : ''}`;
+  return (
+    <div className={rootClass}>{landscapeLayout ? <TableFrame deg={screenDeg}>{screen}</TableFrame> : screen}</div>
   );
 }
 

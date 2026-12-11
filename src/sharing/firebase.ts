@@ -17,8 +17,11 @@ import {
 import type { ShareView } from '../domain/share';
 import { FIREBASE_CONFIG } from './firebaseConfig';
 
-/** 開発中、設定値がないときは手元のエミュレーター（demo- のプロジェクト）を使う */
-const EMULATOR = import.meta.env.DEV && FIREBASE_CONFIG === null;
+/**
+ * 開発中、設定値がないとき、または「--mode emulator」で起動したときは、手元のエミュレーター（demo- のプロジェクト）を使う。
+ * 本番のビルドでは DEV が false なので、いつも本番の設定値を使う
+ */
+const EMULATOR = import.meta.env.DEV && (FIREBASE_CONFIG === null || import.meta.env.MODE === 'emulator');
 const EMULATOR_PROJECT = 'demo-mahjong-score';
 
 let app: FirebaseApp | null = null;
