@@ -169,7 +169,7 @@ export function Seat({
         ) : (
           mine !== null && (
             <span className="mine" aria-hidden="true">
-              自分が <Diff value={mine} />
+              <Diff value={mine} />
             </span>
           )
         )}

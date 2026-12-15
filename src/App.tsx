@@ -153,6 +153,11 @@ export default function App() {
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs());
   /** 前の版の縦向きから横向きに変わった知らせを出すか */
   const [movedNotice, setMovedNotice] = useState(() => movedToLandscape());
+  // 知らせが要らない人（初めて使う人など）は、今の版の設定を先に保存しておく。
+  // 保存しないと、対局を始めてから開き直したときに、前の版を使っていた人と見分けられない
+  useEffect(() => {
+    if (!movedNotice) savePrefs(prefs);
+  }, []);
   const [modal, setModal] = useState<Modal>({ kind: 'none' });
   const [bannerLater, setBannerLater] = useState(false);
   const [participants, setParticipants] = useState<string[]>(() => loadParticipants());
