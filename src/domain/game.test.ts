@@ -294,6 +294,15 @@ describe('手動修正と終局・立直', () => {
     expect(describeEvent(before, ev as GameEvent)).toBe('途中流局（1本場へ）');
   });
 
+  it('和了の説明は、1人なら「名前 ツモ」と内容の2行、ダブロンは放銃者のあとに1人1行', () => {
+    const before = run(start());
+    expect(describeEvent(before, tsumo(0, hf(1, 80)))).toMatch(/^\S+ ツモ\n1翻80符 1300オール$/);
+    expect(describeEvent(before, ron(0, { seat: 1, value: mangan }))).toMatch(/^\S+ ロン\n満貫 8000（\S+から）$/);
+    expect(describeEvent(before, ron(0, { seat: 1, value: mangan }, { seat: 2, value: mangan }))).toMatch(
+      /^\S+から ダブロン\n\S+ 満貫 8000\n\S+ 満貫 8000$/,
+    );
+  });
+
   it('途中流局は、オーラスでも終局しない', () => {
     const before = run(start(), edit([40000, 20000, 20000, 20000], 7));
     const after = run(start(), edit([40000, 20000, 20000, 20000], 7), makeEvent(abortiveDraw(before)) as GameEvent);

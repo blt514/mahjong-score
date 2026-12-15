@@ -535,7 +535,7 @@ export default function App() {
         share={
           landscapeLayout && SHARING_AVAILABLE
             ? {
-                label: share.roomId ? shareLabel : '観戦モードの QR',
+                label: share.roomId ? shareLabel : '観戦モードをONにする',
                 state: !share.roomId ? 'off' : shareWarn ? 'warn' : 'on',
                 onTap: openShare,
               }

@@ -1,4 +1,10 @@
+import type { CSSProperties } from 'react';
 import { roundLabel, type GameState } from '../domain/game';
+
+/** 1番長い行の長さ（全角＝1、半角＝0.62）。行が折り返さない文字の大きさを決めるのに使う */
+function longestLine(text: string): number {
+  return Math.max(...text.split('\n').map((l) => [...l].reduce((n, c) => n + (c.charCodeAt(0) < 0x100 ? 0.62 : 1), 0)));
+}
 
 function Info({
   state,
@@ -22,12 +28,17 @@ function Info({
       </div>
     );
   }
+  const lines = flashText?.includes('\n') ?? false;
   return (
-    <div className="center-info">
+    <div className={lines ? 'center-info has-lines' : 'center-info'}>
       <span className="game-no">第{gameNo}回</span>
       <span className="round">{roundLabel(state.roundIndex, state.seats.length)}</span>
       {flashText ? (
-        <span className="last-entry" role="status">
+        <span
+          className={lines ? 'last-entry lines' : 'last-entry'}
+          style={{ '--len': longestLine(flashText), '--rows': flashText.split('\n').length } as CSSProperties}
+          role="status"
+        >
           {flashText}
         </span>
       ) : (

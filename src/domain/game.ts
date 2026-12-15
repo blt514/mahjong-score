@@ -1,4 +1,4 @@
-import type { DrawEvent, GameEvent, GameStartedEvent, ManualEditEvent, NewEvent, Seat, WinEvent } from './events';
+import type { DrawEvent, GameEvent, GameStartedEvent, ManualEditEvent, NewEvent, Seat, WinEntry, WinEvent } from './events';
 import { SEATS } from './events';
 import { lastRoundIndex, normalizeRules, notenPenalty, RIICHI_STICK, type Rules } from './rules';
 import { handValueLabel, payment, paymentLabel } from './score';
@@ -402,6 +402,7 @@ export function isAbortiveDraw(before: GameState, e: ManualEditEvent): boolean {
   );
 }
 
+/** 出来事の説明。和了は改行で区切る：1人なら「名前 ツモ」と内容の2行、ダブロンなどは「○○から ダブロン」のあと1人1行 */
 export function describeEvent(before: GameState, e: GameEvent): string {
   const name = (seat: Seat) => seatName(before, seat);
   switch (e.type) {
@@ -413,12 +414,15 @@ export function describeEvent(before: GameState, e: GameEvent): string {
       return `${name(e.seat)} リーチ取消`;
     case 'win': {
       const dealer = dealerSeat(before);
-      const parts = e.winners.map((w) => {
-        const p = payment(w.value, e.winType, w.seat === dealer, before.rules);
-        return `${name(w.seat)} ${e.winType === 'ron' ? 'ロン' : 'ツモ'} ${handValueLabel(w.value, before.rules)} ${paymentLabel(p)}`;
-      });
-      const from = e.winType === 'ron' && e.loser !== undefined ? `（${name(e.loser)}から）` : '';
-      return parts.join('、') + from;
+      const hand = (w: WinEntry) =>
+        `${handValueLabel(w.value, before.rules)} ${paymentLabel(payment(w.value, e.winType, w.seat === dealer, before.rules))}`;
+      const from = e.winType === 'ron' && e.loser !== undefined ? `${name(e.loser)}から` : '';
+      if (e.winners.length > 1) {
+        const title = `${from} ${e.winners.length === 2 ? 'ダブロン' : 'トリロン'}`.trim();
+        return [title, ...e.winners.map((w) => `${name(w.seat)} ${hand(w)}`)].join('\n');
+      }
+      const w = e.winners[0];
+      return `${name(w.seat)} ${e.winType === 'ron' ? 'ロン' : 'ツモ'}\n${hand(w)}${from && `（${from}）`}`;
     }
     case 'draw':
       return e.tenpai.length === 0

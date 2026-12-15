@@ -1227,6 +1227,7 @@ h3 {
 }
 
 .undo-target {
+  white-space: pre-line;
   font-size: 20px;
   font-weight: 700;
   margin: auto 0;
@@ -2450,16 +2451,17 @@ h3 {
 .big-layer .btn {
   pointer-events: auto;
 }
-/* 上下の席：左から名前・点数・点差。点数はいつも真ん中 */
+/* 上下の席：左から名前・点数・点差。点数はいつも真ん中。
+   数字の幅は書体で違う（iPhone は広い）ので、点数の列は足りなければ広げて、増減や名前と重ならないようにする */
 .big-row {
   --fs: min(60cqh, 12cqw);
-  grid-template-columns: minmax(0, 1fr) calc(var(--fs) * 3.05) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(calc(var(--fs) * 3.05), max-content) minmax(0, 1fr);
   grid-template-rows: 66cqh 16cqh;
   column-gap: 2cqw;
 }
 .big-row.wide {
   --fs: min(52cqh, 10cqw);
-  grid-template-columns: minmax(0, 1fr) calc(var(--fs) * 3.75) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(calc(var(--fs) * 3.75), max-content) minmax(0, 1fr);
 }
 .big-row > .b-head {
   justify-self: end;
@@ -2645,6 +2647,23 @@ h3 {
 .center-area.with-share .last-entry {
   font-size: min(4.2vmin, 10cqh);
   line-height: 1.2;
+}
+/* 和了の内容：改行で区切った行のまま出す。1番長い行が枠の幅に収まる大きさにする */
+.center-info .last-entry.lines {
+  --fit: calc(94cqw / var(--len));
+  display: block;
+  white-space: pre-line;
+  /* 枠が細い縦向きでは、小さくしすぎずに折り返す */
+  font-size: max(min(6vmin, 13cqh, var(--fit)), min(4.2vmin, 10cqh));
+  line-height: 1.25;
+}
+.center-area.with-share .last-entry.lines {
+  white-space: pre;
+  font-size: min(5.2vmin, 13cqh, calc(32cqh / var(--rows)), var(--fit));
+}
+/* 観戦モードのボタンもあって狭いので、和了の内容を出している数秒は「第○回」を出さない */
+.center-area.with-share .has-lines .game-no {
+  display: none;
 }
 /* 帯は、横向きでは1行にして卓の高さを減らさない */
 .app.landscape .banner {
