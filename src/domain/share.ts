@@ -231,9 +231,17 @@ export function parseWatchOrientation(raw: string | null): 'portrait' | 'landsca
 /** 最後に送ってからこの時間がたった共有は、切り忘れとみなす */
 export const SHARE_EXPIRE_MS = 12 * 3600_000;
 
-/** 共有の切り忘れか（送った時刻が分からないときは、切り忘れとみなさない） */
+/** 共有の切り忘れか（送った時刻が分からない、前の版で始めた共有も、切り忘れとみなす） */
 export function isShareExpired(lastSentAt: number | null, now: number): boolean {
-  return lastSentAt !== null && now - lastSentAt >= SHARE_EXPIRE_MS;
+  return lastSentAt === null || now - lastSentAt >= SHARE_EXPIRE_MS;
+}
+
+/**
+ * 送れたときに覚える時刻。sentAt は、送り終えた時刻ではなく送り始めた時刻。
+ * 圏外で溜まった送信は、つながったときに遅れて届く。届いた時刻を覚えると、切り忘れても「今送った」ことになってしまう
+ */
+export function nextSentAt(prev: number | null, sentAt: number): number {
+  return prev === null ? sentAt : Math.max(prev, sentAt);
 }
 
 /** 見る画面の URL */

@@ -5,6 +5,7 @@ import { DEFAULT_RULES, DEFAULT_SANMA_RULES } from './rules';
 import {
   isShareExpired,
   newRoomId,
+  nextSentAt,
   parseShareView,
   parseWatchHash,
   parseWatchOrientation,
@@ -204,9 +205,21 @@ describe('共有の切り忘れ', () => {
     expect(isShareExpired(1000, 1000 + SHARE_EXPIRE_MS - 1)).toBe(false);
     expect(isShareExpired(1000, 1000 + SHARE_EXPIRE_MS)).toBe(true);
   });
-  it('送った時刻が分からない・時計が戻ったときは続ける', () => {
-    expect(isShareExpired(null, 1000)).toBe(false);
+  it('送った時刻が分からない（前の版で始めた）共有は、切り忘れとみなす', () => {
+    expect(isShareExpired(null, 1000)).toBe(true);
+  });
+  it('時計が戻ったときは続ける', () => {
     expect(isShareExpired(5000, 1000)).toBe(false);
+  });
+  it('覚えるのは送り始めた時刻で、前の記録より古ければ変えない', () => {
+    expect(nextSentAt(null, 1000)).toBe(1000);
+    expect(nextSentAt(1000, 2000)).toBe(2000);
+    expect(nextSentAt(2000, 1000)).toBe(2000);
+  });
+  it('溜まっていた送信が13時間後に届いても、切り忘れと分かる', () => {
+    const sentAt = 60_000;
+    const arrived = sentAt + 13 * 3600_000;
+    expect(isShareExpired(nextSentAt(0, sentAt), arrived)).toBe(true);
   });
 });
 

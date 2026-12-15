@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GameEvent } from '../domain/events';
 import { describeEvent, replay, type GameState } from '../domain/game';
-import { isShareExpired, newRoomId, ROOM_ID_PATTERN, shareView } from '../domain/share';
+import { isShareExpired, newRoomId, nextSentAt, ROOM_ID_PATTERN, shareView } from '../domain/share';
 import { loadFirebase } from './client';
 
 /** 卓のスマホに覚えておく共有の状態 */
@@ -10,11 +10,14 @@ interface ShareMemo {
   roomId: string | null;
   /** 作った部屋の番号（消し忘れを後で消すため） */
   created: string[];
-  /** 最後に送れた時刻（共有を始めた時刻を含む）。切り忘れの判定に使う。前の版の記録にはないので null */
+  /** 最後に送れたときの、送り始めた時刻（共有を始めた時刻を含む）。切り忘れの判定に使う。前の版の記録にはないので null */
   lastSentAt: number | null;
 }
 
 const KEY = 'mjsk.share';
+
+/** 最後の更新からこの時間がたった部屋は、誰でも消せる（database.rules.json） */
+const ROOM_OPEN_MS = 24 * 3600_000;
 
 function loadMemo(): ShareMemo {
   try {
@@ -55,8 +58,8 @@ export function useShareHost(state: GameState | null, events: GameEvent[] | null
   const [memo, setMemo] = useState<ShareMemo>(loadMemo);
   const [status, setStatus] = useState<ShareStatus>(memo.roomId ? 'sending' : 'off');
   const [notice, setNotice] = useState<string | undefined>();
+  /** 今の memo（書き換えは update だけで行う） */
   const memoRef = useRef(memo);
-  memoRef.current = memo;
 
   const update = (m: ShareMemo) => {
     memoRef.current = m;
@@ -75,9 +78,23 @@ export function useShareHost(state: GameState | null, events: GameEvent[] | null
   const [beat, setBeat] = useState(0);
   useEffect(() => {
     if (!roomId) return;
-    const t = window.setInterval(() => setBeat((b) => b + 1), 60_000);
-    return () => window.clearInterval(t);
+    const next = () => setBeat((b) => b + 1);
+    const t = window.setInterval(next, 60_000);
+    // 画面に戻ったら、次の1分を待たずに切り忘れを確かめる
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') next();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [roomId]);
+
+  // 開いたときに、消し残した部屋を片付ける（なければ Firebase は読み込まない）
+  useEffect(() => {
+    void cleanup();
+  }, []);
 
   useEffect(() => {
     if (!roomId) return;
@@ -92,9 +109,17 @@ export function useShareHost(state: GameState | null, events: GameEvent[] | null
     const timer = window.setTimeout(async () => {
       try {
         const fb = await loadFirebase();
+        if (cancelled) return;
+        // 待っている間にスマホが眠っていたかもしれないので、送る直前にもう一度確かめる
+        const sentAt = Date.now();
+        if (isShareExpired(memoRef.current.lastSentAt, sentAt)) {
+          void stop();
+          return;
+        }
         try {
           await fb.writeRoom(roomId, view);
-          if (memoRef.current.roomId === roomId) update({ ...memoRef.current, lastSentAt: Date.now() });
+          const m = memoRef.current;
+          if (m.roomId === roomId) update({ ...m, lastSentAt: nextSentAt(m.lastSentAt, sentAt) });
           if (!cancelled) setStatus('sent');
         } catch (e) {
           if (cancelled) return;
@@ -117,31 +142,38 @@ export function useShareHost(state: GameState | null, events: GameEvent[] | null
     // view の中身が変わったときと、1分ごとに書く
   }, [roomId, viewKey, beat]);
 
-  /** 消し忘れた自分の部屋を消す（消せたものは覚えておく一覧から外す） */
-  const cleanup = async (keep: string | null) => {
-    const fb = await loadFirebase();
-    const left: string[] = [];
-    for (const id of memoRef.current.created) {
-      if (id === keep) continue;
-      try {
-        await fb.deleteRoom(id);
-      } catch {
-        left.push(id);
+  /** 覚えておく一覧から部屋を外す */
+  const forget = (id: string) =>
+    update({ ...memoRef.current, created: memoRef.current.created.filter((x) => x !== id) });
+
+  /** 消し残した自分の部屋を消す（共有中の部屋は除く）。消せたものから順に、覚えておく一覧から外す */
+  const cleanup = async () => {
+    const { created, roomId: keep, lastSentAt } = memoRef.current;
+    const ids = created.filter((id) => id !== keep);
+    if (ids.length === 0) return;
+    // どの部屋も24時間より前のものなら誰でも消せるので、断られるのは、もう部屋がないとき
+    const allOld = lastSentAt !== null && Date.now() - lastSentAt >= ROOM_OPEN_MS;
+    try {
+      const fb = await loadFirebase();
+      for (const id of ids) {
+        try {
+          await fb.deleteRoom(id);
+          forget(id);
+        } catch (e) {
+          if (allOld && fb.isPermissionDenied(e)) forget(id);
+        }
       }
+    } catch {
+      // 片付けられなければ、次に開いたときか、次に共有を始めるときに消す
     }
-    return left;
   };
 
-  const start = async () => {
+  const start = () => {
     const id = newRoomId();
-    let left = memoRef.current.created;
-    try {
-      left = await cleanup(null);
-    } catch {
-      // 片付けに失敗しても共有は始める
-    }
     setNotice(undefined);
-    update({ roomId: id, created: [...left, id], lastSentAt: Date.now() });
+    update({ roomId: id, created: [...memoRef.current.created, id], lastSentAt: Date.now() });
+    // ネットがないと片付けは終わらないので、待たずに共有を始める
+    void cleanup();
   };
 
   const stop = async () => {
@@ -153,9 +185,9 @@ export function useShareHost(state: GameState | null, events: GameEvent[] | null
     try {
       const fb = await loadFirebase();
       await fb.deleteRoom(id);
-      update({ ...memoRef.current, created: memoRef.current.created.filter((x) => x !== id) });
+      forget(id);
     } catch {
-      // 消せなかった部屋は覚えておき、次に共有を始めるときに消す
+      // 消せなかった部屋は覚えておき、次に開いたときか、次に共有を始めるときに消す
     }
   };
 

@@ -75,7 +75,7 @@ export function ShareDialog({
         <p className="share-warning">
           名前と点数が Google のサーバーを通ります。URL を知っている人は誰でも見られるので、広く送らないでください。
         </p>
-        <p className="hint">共有をやめるか、対局を終了して集計すると、データは消します。</p>
+        <p className="hint">共有をやめるか、対局を終了して集計すると、データは消します。切り忘れても、最後に送ってから12時間たつと、次にアプリを開いたときにやめて消します。</p>
       </Dialog>
     );
   }

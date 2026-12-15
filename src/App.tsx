@@ -582,7 +582,7 @@ export default function App() {
           roomId={share.roomId}
           status={share.status}
           notice={share.notice}
-          onStart={() => void share.start()}
+          onStart={share.start}
           onStop={() => {
             void share.stop();
             close();
