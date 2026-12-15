@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { makeEvent, SEATS, type NewEvent, type Seat } from '../domain/events';
-import { applyEvent, canTenpaiYame, type GameState } from '../domain/game';
+import { abortiveDraw, applyEvent, canTenpaiYame, type GameState } from '../domain/game';
 import { DeltaPreview } from './DeltaPreview';
 import { Dialog } from './Dialog';
 import { SeatPicker } from './SeatPicker';
 
-/** 流局（テンパイした人を選ぶ） */
+/** 流局（テンパイした人を選ぶ）。「途中流局」を入にすると、点数を動かさずに本場だけを増やす */
 export function DrawDialog({
   state,
   deg,
@@ -22,6 +22,7 @@ export function DrawDialog({
   // リーチした人は最初からテンパイにしておく
   const [tenpai, setTenpai] = useState<Seat[]>(SEATS.filter((s) => state.riichi[s]));
   const [stop, setStop] = useState(false);
+  const [abort, setAbort] = useState(false);
   const sorted = [...tenpai].sort();
   // 聴牌やめは、オーラス以降で親が聴牌のときだけ選べる
   const canStop = canTenpaiYame(state, sorted);
@@ -31,34 +32,50 @@ export function DrawDialog({
   return (
     <Dialog
       deg={deg}
-      title="流局"
+      className="draw"
+      title={abort ? '途中流局' : '流局：テンパイした人を押す'}
       onClose={onClose}
       footer={
         <>
+          {/* 押し間違えても決まらないよう、入・切にして「確定」で決める。「確定」の隣には置かない */}
+          <button type="button" className={abort ? 'btn abort on' : 'btn abort'} aria-pressed={abort} onClick={() => setAbort(!abort)}>
+            {abort ? '✓ 途中流局' : '途中流局'}
+          </button>
           <button type="button" className="btn" onClick={onClose}>
             やめる
           </button>
-          <button type="button" className="btn primary" onClick={() => onConfirm(event)}>
+          <button type="button" className="btn primary" onClick={() => onConfirm(abort ? abortiveDraw(state) : event)}>
             確定
           </button>
         </>
       }
     >
-      <p className="hint">テンパイした人をタップ（もう一度タップで外す）</p>
       <SeatPicker
         state={state}
         perspective={perspective}
-        selected={tenpai}
+        selected={abort ? [] : tenpai}
+        disabled={abort ? [...SEATS] : []}
         marks={Object.fromEntries(SEATS.filter((s) => state.riichi[s]).map((s) => [s, 'リーチ']))}
         onPick={(s) => setTenpai(tenpai.includes(s) ? tenpai.filter((x) => x !== s) : [...tenpai, s])}
       />
-      {canStop && (
-        <label className="check-row">
-          <input type="checkbox" checked={stop} onChange={(e) => setStop(e.target.checked)} />
-          親の聴牌やめ（ここで終局）
-        </label>
-      )}
-      <DeltaPreview state={state} after={preview} perspective={perspective} />
+      <div className="draw-side">
+        {abort ? (
+          <p className="abort-note">
+            <strong>点数は動かず、{state.honba + 1}本場になります</strong>
+            {state.kyotaku > 0 && <span>供託{state.kyotaku}はそのまま残ります</span>}
+          </p>
+        ) : (
+          <>
+            {canStop && (
+              <label className="check-row">
+                <input type="checkbox" checked={stop} onChange={(e) => setStop(e.target.checked)} />
+                親の聴牌やめ（ここで終局）
+              </label>
+            )}
+            <DeltaPreview state={state} after={preview} perspective={perspective} />
+          </>
+        )}
+      </div>
     </Dialog>
   );
 }

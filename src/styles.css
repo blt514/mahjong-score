@@ -2354,3 +2354,469 @@ h3 {
 .watch-table.ended .table {
   opacity: 0.45;
 }
+
+/* ---------- 横向きの対局画面（操作する人の手元に置く） ---------- */
+.play-row {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.play-row > .table {
+  min-width: 0;
+  padding-right: 0;
+}
+/* 右端のボタン。流局を大きくし、取り消しとは広めに離す */
+.side-bar {
+  flex: 0 0 clamp(84px, 12.5cqw, 116px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  min-height: 0;
+}
+.side-bar .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 4px;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.side-bar .side-main {
+  flex-grow: 1.5;
+  margin-bottom: 10px;
+  font-size: 21px;
+  font-weight: 800;
+}
+.side-bar .side-main.result {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #1a1a1a;
+}
+/* 点差の切り替え：今の表示のほうを明るくする */
+.side-bar .diff-toggle {
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+}
+.diff-choice {
+  display: inline-flex;
+  border: 1px solid var(--btn-border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.diff-choice > span {
+  padding: 2px 5px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-dim);
+}
+.diff-choice > span.on {
+  background: var(--text);
+  color: var(--bg);
+}
+.share-badge.diff-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 10px;
+}
+.share-badge .diff-choice > span {
+  padding: 1px 6px;
+  font-size: 12px;
+}
+.watch-resting {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* 大きな点数の席。行の高さを決め打ちにして、リーチ棒や増減が出ても点数の位置を動かさない。
+   リーチ取消のボタンを置く重ね（big-layer）も、同じマス目を使う */
+.seat.big,
+.big-layer {
+  display: grid;
+  align-content: space-evenly;
+  align-items: center;
+}
+.big-layer {
+  position: absolute;
+  inset: 0;
+  border: 2px solid transparent;
+  pointer-events: none;
+}
+.big-layer .btn {
+  pointer-events: auto;
+}
+/* 上下の席：左から名前・点数・点差。点数はいつも真ん中 */
+.big-row {
+  --fs: min(60cqh, 12cqw);
+  grid-template-columns: minmax(0, 1fr) calc(var(--fs) * 3.05) minmax(0, 1fr);
+  grid-template-rows: 66cqh 16cqh;
+  column-gap: 2cqw;
+}
+.big-row.wide {
+  --fs: min(52cqh, 10cqw);
+  grid-template-columns: minmax(0, 1fr) calc(var(--fs) * 3.75) minmax(0, 1fr);
+}
+.big-row > .b-head {
+  justify-self: end;
+}
+.big-row > .b-score {
+  grid-column: 2;
+  justify-self: center;
+}
+.big-row > .b-note {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: start;
+}
+.big-row > .b-stick {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: center;
+}
+/* 左右の席：上から名前・点数・点差・リーチ棒 */
+.big-side {
+  --fs: min(38cqh, 28cqw);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 19cqh 35cqh 23cqh 11cqh;
+}
+.big-side.wide {
+  --fs: min(38cqh, 23cqw);
+}
+.big-side > * {
+  justify-self: center;
+}
+.big-side > .b-note {
+  grid-row: 3;
+}
+.big-side > .b-stick {
+  grid-row: 4;
+}
+.b-head,
+.b-score,
+.b-note,
+.b-stick {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.b-head {
+  padding: 0 4px;
+}
+.seat.big .score {
+  font-size: var(--fs);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.seat.big .seat-head {
+  margin: 0;
+  gap: 6px;
+  font-size: min(28cqh, 24px);
+}
+.big-side.seat .seat-head {
+  font-size: min(16cqh, 12cqw, 26px);
+}
+.seat.big .wind {
+  font-size: 1.15em;
+}
+.seat.big .dealer-badge,
+.seat.big .rank-badge {
+  font-size: 0.72em;
+  padding: 2px 6px;
+}
+.seat.big .seat-name {
+  max-width: none;
+  color: var(--text);
+}
+.mine {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.seat.big .diff {
+  font-size: min(24cqh, 22px);
+}
+.big-side.seat .diff {
+  font-size: min(15cqh, 11.5cqw, 24px);
+}
+.seat.big .raw-score {
+  margin: 0;
+  font-size: 17px;
+  white-space: nowrap;
+}
+.seat.big .delta {
+  font-size: 22px;
+  padding: 2px 8px;
+}
+.seat.big .riichi-stick {
+  margin: 0;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1;
+}
+.seat.big .riichi-label {
+  display: inline;
+}
+.seat.big .stick {
+  width: min(22vmin, 24cqw);
+  height: max(6px, min(2vmin, 7cqh));
+}
+.btn.riichi-undo {
+  min-height: 38px;
+  padding: 4px 14px;
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
+/* 最初の入力までの案内 */
+.seat-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text);
+  white-space: nowrap;
+}
+.seat-hint b {
+  padding: 3px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+}
+.seat-main > .seat-hint {
+  grid-row: 5;
+  margin-top: 1vmin;
+}
+
+/* 真ん中の枠の下に置く、観戦モードのボタン */
+.center-share {
+  all: unset;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  align-self: center;
+  max-width: calc(100% - 12px);
+  min-height: 36px;
+  margin: 0 6px 6px;
+  padding: 4px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  border: 1px solid var(--btn-border);
+  border-radius: 999px;
+  background: var(--btn);
+  color: var(--text);
+  cursor: pointer;
+}
+.center-share.on {
+  border-color: var(--accent);
+  background: transparent;
+  color: var(--accent);
+}
+.center-share.warn {
+  border-color: var(--minus);
+  background: transparent;
+  color: var(--minus);
+}
+.center-share:focus-visible {
+  outline: 3px solid var(--accent);
+}
+/* ボタンの分だけ低いので、局の情報を少し詰める */
+.center-area.with-share .center-info {
+  gap: min(1vmin, 1.5cqh);
+}
+.center-area.with-share .last-entry {
+  font-size: min(4.2vmin, 10cqh);
+  line-height: 1.2;
+}
+/* 帯は、横向きでは1行にして卓の高さを減らさない */
+.app.landscape .banner {
+  flex-wrap: nowrap;
+  padding: 3px 8px;
+}
+.app.landscape .banner-text {
+  flex-basis: auto;
+}
+
+/* ---------- 流局の画面 ---------- */
+.draw-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.abort-note {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: center;
+  font-size: 15px;
+  color: var(--text-dim);
+}
+.abort-note strong {
+  font-size: 19px;
+  color: var(--text);
+}
+.btn.abort {
+  background: transparent;
+  border-style: dashed;
+}
+.btn.abort.on {
+  border-style: solid;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+/* 横向き：左に席、右に点数の動き。スクロールなしで1画面に入れる */
+@container (max-height: 420px) and (min-width: 480px) {
+  .dialog.draw .dialog-body {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    padding: 6px 12px;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 20px;
+  }
+  .dialog.draw .seat-picker {
+    height: 100%;
+    max-height: 240px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  /* 席は1段目に風と名前、2段目に印を横に並べて、低くても切れないようにする */
+  .dialog.draw .picker-seat {
+    min-height: 0;
+    padding: 2px 4px;
+    flex-flow: row wrap;
+    align-content: center;
+    gap: 0 5px;
+    line-height: 1.2;
+  }
+  .dialog.draw .picker-seat::after {
+    content: '';
+    order: 1;
+    flex-basis: 100%;
+  }
+  .dialog.draw .picker-mark,
+  .dialog.draw .picker-check {
+    order: 2;
+  }
+  .dialog.draw .picker-name {
+    font-size: 15px;
+    max-width: calc(100% - 26px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dialog.draw .delta-preview th,
+  .dialog.draw .delta-preview td {
+    padding: 4px 8px;
+    white-space: nowrap;
+  }
+  .dialog.draw .delta-preview th {
+    max-width: 8em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* 和了の確認：横向きでは、左に和了した人、右に点数の動き */
+.win-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+@container (max-height: 420px) and (min-width: 480px) {
+  .dialog.win-confirm .dialog-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-content: safe center;
+    align-items: center;
+    column-gap: 20px;
+  }
+  .win-side {
+    gap: 8px;
+  }
+  .dialog.win-confirm .delta-preview th,
+  .dialog.win-confirm .delta-preview td {
+    white-space: nowrap;
+  }
+  .dialog.win-confirm .delta-preview th {
+    max-width: 8em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* 横向きのメニューは4つなので、2つずつ並べる */
+@container (max-height: 420px) {
+  .menu-list.pairs {
+    grid-template-columns: 1fr 1fr;
+    max-width: 560px;
+  }
+  .menu-list.pairs .btn {
+    min-height: 72px;
+    font-size: 19px;
+  }
+}
+
+/* 横向きの手動修正：点数を2人ずつ、局・本場・供託を1行に並べて、合計の行まで1画面に入れる */
+@container (max-height: 420px) and (min-width: 560px) {
+  .edit-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px 14px;
+  }
+  .edit-row {
+    grid-column: span 2;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .edit-row.seat-score {
+    grid-column: span 3;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .edit-row > span:first-child {
+    min-width: 0;
+    flex-shrink: 0;
+    line-height: 1.2;
+  }
+  .edit-row select {
+    flex: 1;
+    min-width: 0;
+  }
+  .stepper {
+    gap: 5px;
+  }
+  .stepper input {
+    padding: 6px;
+  }
+  .stepper.count .btn.small {
+    min-width: 44px;
+    min-height: 42px;
+  }
+}
+
+/* 開始画面：下の席に移すボタン */
+.btn.tiny.to-bottom {
+  background: transparent;
+  color: var(--text-dim);
+}

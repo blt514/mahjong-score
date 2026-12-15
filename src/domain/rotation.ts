@@ -127,6 +127,22 @@ export function shuffleSeats(names: Names, seats: Seat[], rand: () => number = s
   return next;
 }
 
+/**
+ * 卓ごと回して、seat の人を下の席にする。座っている並び順・起家の人・空席はそのまま。
+ * 下の席は、このスマホを操作する人。休んで戻ったあとなど、別の席に入ったときに使う
+ */
+export function turnTable(
+  t: { names: Names; dealerSeat: Seat; emptySeat: Seat },
+  seat: Seat,
+): { names: Names; dealerSeat: Seat; emptySeat: Seat } {
+  const back = (s: Seat) => ((s - seat + 4) % 4) as Seat;
+  return {
+    names: SEATS.map((s) => t.names[(s + seat) % 4]) as Names,
+    dealerSeat: back(t.dealerSeat),
+    emptySeat: back(t.emptySeat),
+  };
+}
+
 /** 参加する席の中から、起家をランダムに選ぶ */
 export function randomDealer(seats: Seat[], rand: () => number = secureRandom): Seat {
   return seats[Math.min(seats.length - 1, Math.floor(rand() * seats.length))];

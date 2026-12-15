@@ -66,7 +66,7 @@ export default defineConfig({
       manifest: {
         name: '点数計算モンパくん',
         short_name: 'モンパくん',
-        description: '卓の真ん中に置いて使う、麻雀の点棒管理アプリ',
+        description: '手元のスマホで記録し、みんなで見られる、麻雀の点数計算アプリ',
         lang: 'ja',
         display: 'standalone',
         orientation: 'portrait',

@@ -1,6 +1,18 @@
 import { roundLabel, type GameState } from '../domain/game';
 
-function Info({ state, flashText, gameNo, readOnly }: { state: GameState; flashText?: string; gameNo: number; readOnly?: boolean }) {
+function Info({
+  state,
+  flashText,
+  gameNo,
+  readOnly,
+  hideMenuHint,
+}: {
+  state: GameState;
+  flashText?: string;
+  gameNo: number;
+  readOnly?: boolean;
+  hideMenuHint?: boolean;
+}) {
   if (state.ended) {
     return (
       <div className="center-info">
@@ -24,7 +36,7 @@ function Info({ state, flashText, gameNo, readOnly }: { state: GameState; flashT
           <span className={state.kyotaku > 0 ? 'sub on' : 'sub'}>供託{state.kyotaku}</span>
         </span>
       )}
-      {!readOnly && (
+      {!readOnly && !hideMenuHint && (
         <span className="menu-hint" aria-hidden="true">
           ≡ メニュー
         </span>
@@ -44,6 +56,8 @@ export function CenterPanel({
   gameNo,
   onTap,
   readOnly = false,
+  share,
+  hideMenuHint = false,
 }: {
   state: GameState;
   flashText?: string;
@@ -51,16 +65,25 @@ export function CenterPanel({
   onTap: (deg: number) => void;
   /** 見るだけ（参加者のスマホ）。押せる部品にせず、「メニュー」の案内を出さない */
   readOnly?: boolean;
+  /** 横長の画面で枠の下に置く、観戦モードのボタン */
+  share?: { label: string; state: 'off' | 'on' | 'warn'; onTap: () => void };
+  /** 「≡ メニュー」を出さない（右端にメニューのボタンがある横長の画面） */
+  hideMenuHint?: boolean;
 }) {
   return (
-    <div className="center-area">
+    <div className={share ? 'center-area with-share' : 'center-area'}>
       {readOnly ? (
         <div className="center-half single">
           <Info state={state} flashText={flashText} gameNo={gameNo} readOnly />
         </div>
       ) : (
         <button type="button" className="center-half single" onClick={() => onTap(0)} aria-label="メニュー">
-          <Info state={state} flashText={flashText} gameNo={gameNo} />
+          <Info state={state} flashText={flashText} gameNo={gameNo} hideMenuHint={hideMenuHint} />
+        </button>
+      )}
+      {share && (
+        <button type="button" className={`center-share ${share.state}`} onClick={share.onTap}>
+          {share.label}
         </button>
       )}
     </div>

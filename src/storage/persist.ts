@@ -25,6 +25,8 @@ export type InputMode = 'hanfu' | 'points' | 'both';
 export type DialogOrientation = 'player' | 'fixed';
 /** 対局画面の向き（縦長・横長） */
 export type TableOrientation = 'portrait' | 'landscape';
+/** 横向きの対局画面の点差：下の席の人から見た差だけ（点数を大きく出す）／全員の差 */
+export type DiffView = 'self' | 'all';
 
 /** 表示の設定（対局とは別に保存する） */
 export interface Prefs {
@@ -34,11 +36,22 @@ export interface Prefs {
   dateDisplay: DateDisplay;
   /** 対局中に、他家との点数差を出すか */
   showDiffs: boolean;
-  /** 対局画面の向き。横長は、記録する人が手に持って使うとき */
+  /** 対局画面の向き。横長（標準）は、操作する人1人が手元に置いて使うとき。縦長は、卓の真ん中に置いて使うとき */
   tableOrientation: TableOrientation;
+  diffView: DiffView;
+  /** 設定の版。2 から横向きが標準。1（この値がない）の「縦向き」は、選んだのか最初の設定のままかが分からない */
+  layoutVersion: 2;
 }
 
-export const DEFAULT_PREFS: Prefs = { inputMode: 'both', dialogOrientation: 'player', dateDisplay: 'datetime', showDiffs: true, tableOrientation: 'portrait' };
+export const DEFAULT_PREFS: Prefs = {
+  inputMode: 'both',
+  dialogOrientation: 'player',
+  dateDisplay: 'datetime',
+  showDiffs: true,
+  tableOrientation: 'landscape',
+  diffView: 'self',
+  layoutVersion: 2,
+};
 
 /** 前回の開始設定 */
 export interface LastSetup {
@@ -148,18 +161,6 @@ export function serializeGame(events: GameEvent[]): string {
   return JSON.stringify(data);
 }
 
-/** 読み込みで置き換える前に、今の対局を別のキーに写しておく。失敗したら false */
-export function stashReplacedGame(events: GameEvent[], store: KeyValueStore | null = defaultStore(), now = Date.now()): boolean {
-  if (!store) return false;
-  try {
-    makeRoomForBackup(store, 'mjsk.game.replaced.');
-    store.setItem(`mjsk.game.replaced.${now}`, serializeGame(events));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export type LoadResult =
   | { status: 'empty' }
   | { status: 'ok'; game: SavedGame }
@@ -232,8 +233,25 @@ export function loadPrefs(store: KeyValueStore | null = defaultStore()): Prefs {
     dialogOrientation: p.dialogOrientation === 'fixed' ? 'fixed' : DEFAULT_PREFS.dialogOrientation,
     dateDisplay: p.dateDisplay === 'date' || p.dateDisplay === 'none' ? p.dateDisplay : DEFAULT_PREFS.dateDisplay,
     showDiffs: p.showDiffs !== false,
-    tableOrientation: p.tableOrientation === 'landscape' ? 'landscape' : 'portrait',
+    // 前の版の「縦向き」は、一度だけ横向きに変える（知らせは movedToLandscape）
+    tableOrientation: p.layoutVersion === 2 && p.tableOrientation === 'portrait' ? 'portrait' : 'landscape',
+    diffView: p.diffView === 'all' ? 'all' : 'self',
+    layoutVersion: 2,
   };
+}
+
+/**
+ * 前の版を縦向きで使っていて、今回横向きに変わったか（「横向きが標準になりました」の知らせを出すか）。
+ * 初めて使う人（前の版のデータがない人）には出さない。新しい版の設定を保存したあとは false になる
+ */
+export function movedToLandscape(store: KeyValueStore | null = defaultStore()): boolean {
+  const p = readJson<Partial<Prefs>>(PREFS_KEY, store);
+  if (p?.layoutVersion === 2 || p?.tableOrientation === 'landscape') return false;
+  try {
+    return [PREFS_KEY, LAST_SETUP_KEY, GAME_KEY, HISTORY_KEY].some((key) => (store?.getItem(key) ?? null) !== null);
+  } catch {
+    return false;
+  }
 }
 
 export function savePrefs(p: Prefs, store: KeyValueStore | null = defaultStore()): void {

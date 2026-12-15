@@ -12,13 +12,14 @@ import {
   loadLastSetup,
   loadParticipants,
   loadPrefs,
+  movedToLandscape,
+  savePrefs,
   parseGame,
   renameParticipant,
   saveGame,
   saveLastSetup,
   saveParticipants,
   serializeGame,
-  stashReplacedGame,
   pruneAllBackups,
   BACKUP_KEEP,
   type KeyValueStore,
@@ -82,17 +83,42 @@ describe('保存と読み込み', () => {
   it('表示設定はおかしな値なら初期値に戻す', () => {
     const store = new MemoryStore();
     store.setItem('mjsk.prefs', '{"inputMode":"xx","dialogOrientation":"fixed"}');
-    expect(loadPrefs(store)).toEqual({ inputMode: 'both', dialogOrientation: 'fixed', dateDisplay: 'datetime', showDiffs: true, tableOrientation: 'portrait' });
+    expect(loadPrefs(store)).toEqual({ inputMode: 'both', dialogOrientation: 'fixed', dateDisplay: 'datetime', showDiffs: true, tableOrientation: 'landscape', diffView: 'self', layoutVersion: 2 });
   });
 
-  it('対局画面の向きは、古い設定（項目なし）やおかしな値では縦長、landscape のときだけ横長', () => {
+  it('対局画面は横長が標準。前の版の「縦長」は一度だけ横長にし、選び直した縦長は覚える', () => {
     const store = new MemoryStore();
-    store.setItem('mjsk.prefs', '{"inputMode":"both"}');
-    expect(loadPrefs(store).tableOrientation).toBe('portrait');
-    store.setItem('mjsk.prefs', '{"tableOrientation":"sideways"}');
-    expect(loadPrefs(store).tableOrientation).toBe('portrait');
-    store.setItem('mjsk.prefs', '{"tableOrientation":"landscape"}');
     expect(loadPrefs(store).tableOrientation).toBe('landscape');
+    store.setItem('mjsk.prefs', '{"tableOrientation":"sideways"}');
+    expect(loadPrefs(store).tableOrientation).toBe('landscape');
+    store.setItem('mjsk.prefs', '{"tableOrientation":"portrait"}');
+    expect(loadPrefs(store).tableOrientation).toBe('landscape');
+    savePrefs({ ...loadPrefs(store), tableOrientation: 'portrait' }, store);
+    expect(loadPrefs(store).tableOrientation).toBe('portrait');
+  });
+
+  it('横向きに変わった知らせは、前の版を縦長で使っていた人にだけ、設定を保存するまで出す', () => {
+    const store = new MemoryStore();
+    expect(movedToLandscape(store)).toBe(false); // 初めて使う人
+    store.setItem('mjsk.prefs', '{"tableOrientation":"landscape"}');
+    expect(movedToLandscape(store)).toBe(false); // もともと横長
+    store.setItem('mjsk.prefs', '{"tableOrientation":"portrait"}');
+    expect(movedToLandscape(store)).toBe(true);
+    savePrefs(loadPrefs(store), store);
+    expect(movedToLandscape(store)).toBe(false);
+    // 設定を一度も変えずに使っていた人（設定の記録がない）
+    const played = new MemoryStore();
+    played.setItem('mjsk.lastSetup', '{}');
+    expect(movedToLandscape(played)).toBe(true);
+  });
+
+  it('点差の表示は、all のときだけ全員の差', () => {
+    const store = new MemoryStore();
+    expect(loadPrefs(store).diffView).toBe('self');
+    savePrefs({ ...loadPrefs(store), diffView: 'all' }, store);
+    expect(loadPrefs(store).diffView).toBe('all');
+    store.setItem('mjsk.prefs', '{"diffView":"x"}');
+    expect(loadPrefs(store).diffView).toBe('self');
   });
 
   it('点数差の表示は、古い設定（項目なし）ではオン、false のときだけオフ', () => {
@@ -194,14 +220,8 @@ describe('退避コピーを溜めすぎない', () => {
   const events = [makeEvent({ type: 'start', rules: DEFAULT_RULES, names: ['A', 'B', 'C', 'D'], dealerSeat: 0 })];
   const keysOf = (store: ListStore, prefix: string) => [...store.map.keys()].filter((k) => k.startsWith(prefix)).sort();
 
-  it('読み込み前の対局の写しは、新しい方から決まった数だけ残す', () => {
-    const store = new ListStore();
-    for (let t = 1; t <= 6; t++) expect(stashReplacedGame(events, store, t)).toBe(true);
-    expect(keysOf(store, 'mjsk.game.replaced.')).toEqual(['mjsk.game.replaced.4', 'mjsk.game.replaced.5', 'mjsk.game.replaced.6']);
+  it('壊れたデータの退避は、決まった数だけ残す', () => {
     expect(BACKUP_KEEP).toBe(3);
-  });
-
-  it('壊れたデータの退避も、決まった数だけ残す', () => {
     const store = new ListStore();
     for (let t = 1; t <= 5; t++) {
       store.setItem('mjsk.game', '{"broken"');
@@ -227,7 +247,8 @@ describe('退避コピーを溜めすぎない', () => {
 
   it('キーを数えられないストレージでは、何も消さない', () => {
     const store = new MemoryStore();
-    for (let t = 1; t <= 5; t++) stashReplacedGame(events, store, t);
+    for (let t = 1; t <= 5; t++) store.setItem(`mjsk.game.replaced.${t}`, 'x');
+    pruneAllBackups(store);
     expect([...store.map.keys()]).toHaveLength(5);
   });
 });

@@ -224,10 +224,10 @@ describe('共有の切り忘れ', () => {
 });
 
 describe('見る画面の向き', () => {
-  it('横向きを覚えていれば横向き、それ以外は縦向き', () => {
+  it('縦向きを覚えていれば縦向き、それ以外は横向き', () => {
     expect(parseWatchOrientation('landscape')).toBe('landscape');
     expect(parseWatchOrientation('portrait')).toBe('portrait');
-    expect(parseWatchOrientation(null)).toBe('portrait');
-    expect(parseWatchOrientation('sideways')).toBe('portrait');
+    expect(parseWatchOrientation(null)).toBe('landscape');
+    expect(parseWatchOrientation('sideways')).toBe('landscape');
   });
 });

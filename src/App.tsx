@@ -6,6 +6,7 @@ import { ManualEditDialog } from './components/ManualEditDialog';
 import { CenterMenu, ResultDialog, SeatMenu, UndoDialog } from './components/MenuDialogs';
 import { EndSessionDialog } from './components/EndSessionDialog';
 import { HistoryScreen } from './components/HistoryScreen';
+import { SideBar } from './components/SideBar';
 import { ShareDialog } from './components/ShareDialog';
 import { SHARING_AVAILABLE } from './sharing/client';
 import { useShareHost } from './sharing/useShareHost';
@@ -42,10 +43,10 @@ import {
   loadParticipants,
   loadPrefs,
   loadSession,
+  movedToLandscape,
   renameParticipant,
   requestPersistentStorage,
   saveGame,
-  stashReplacedGame,
   saveHistory,
   saveLastSetup,
   saveParticipants,
@@ -130,10 +131,12 @@ function planRotate(state: GameState, last: LastSetup | null, participants: stri
   const dealer = nextDealer(state.startDealer, state.rules.players, setup.emptySeat);
   const rotated: LastSetup = { ...setup, dealerSeat: dealer };
   const needsSetup = next.reason === 'manual' && next.waiting.length > 0;
-  const who = (seat: SeatNo) => rotated.names[seat].trim() || `${['下', '右', '上', '左'][seat]}の席の人`;
-  const parts = [`起家 ${who(dealer)}${rotated.names[dealer].trim() ? 'さん' : ''}`];
+  const who = (seat: SeatNo) => (rotated.names[seat].trim() ? `${rotated.names[seat].trim()}さん` : `${['下', '右', '上', '左'][seat]}の席の人`);
+  const parts = [`起家 ${who(dealer)}`];
   if (next.rotated) parts.push(`休み ${next.leaving}さん・入る ${next.entering}さん`);
-  return { setup: rotated, needsSetup, dealerLabel: parts[0], summary: parts.join('／') };
+  // 下の席は、このスマホを操作する人。休んで戻った人が別の席に入ると変わるので、始める前に見せる
+  const bottom = activeSeats(state.rules.players, rotated.emptySeat).includes(0) ? `下の席 ${who(0)}` : undefined;
+  return { setup: rotated, needsSetup, dealerLabel: parts[0], summary: parts.join('／'), bottom };
 }
 
 const FLASH_MS = 4000;
@@ -148,6 +151,8 @@ export default function App() {
     initial.status === 'corrupt' ? '保存されていた対局データが読めなかったため、別の場所に退避して初期画面に戻しました。' : undefined,
   );
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs());
+  /** 前の版の縦向きから横向きに変わった知らせを出すか */
+  const [movedNotice, setMovedNotice] = useState(() => movedToLandscape());
   const [modal, setModal] = useState<Modal>({ kind: 'none' });
   const [bannerLater, setBannerLater] = useState(false);
   const [participants, setParticipants] = useState<string[]>(() => loadParticipants());
@@ -376,10 +381,13 @@ export default function App() {
       </div>
     );
 
-  /** 対局画面を横長で出すか（記録する人が手に持って使うとき） */
+  /** 対局画面を横長で出すか（標準。操作する人1人の手元に置いて使う） */
   const landscapeLayout = prefs.tableOrientation === 'landscape';
   const inGame = view === 'game' && events !== null && state !== null;
-  const setTableOrientation = (o: Prefs['tableOrientation']) => changePrefs({ ...prefs, tableOrientation: o });
+  const setTableOrientation = (o: Prefs['tableOrientation']) => {
+    changePrefs({ ...prefs, tableOrientation: o });
+    setMovedNotice(false);
+  };
 
   // 横長の対局画面は、スマホを横にしても使える。それ以外の画面は縦向きだけ
   if (landscape && !(inGame && landscapeLayout)) {
@@ -451,6 +459,7 @@ export default function App() {
           backLabel={state?.ended ? '結果に戻る' : '対局に戻る'}
           onBack={events && state ? () => setView('game') : undefined}
           onOpenHistory={history.length > 0 ? () => setView('history') : undefined}
+          landscape={landscapeLayout}
         />
         {modal.kind === 'participants' && participantsDialog(0)}
       </>
@@ -474,46 +483,100 @@ export default function App() {
   const gameNo = gameNumber(session, events[0]?.id);
   const recordedCount = (session?.games.filter((g) => g.id !== events[0]?.id).length ?? 0) + (state.ended ? 1 : 0);
 
+  // 横長の画面：下の席の人（操作する人）がいれば、点数を大きく出し、その人から見た差だけを出す（右端のボタンで全員の差に変えられる）
+  const hasSelf = state.seats.includes(0);
+  const big = landscapeLayout && hasSelf && (!prefs.showDiffs || prefs.diffView === 'self');
+  const shareLabel = share.notice
+    ? '観戦モード中・QR が変わりました'
+    : share.status === 'error'
+      ? '観戦モード中・送れていません'
+      : '観戦モード中';
+  const shareWarn = share.status === 'error' || Boolean(share.notice);
+  const openShare = () => setModal({ kind: 'share', deg: centerDeg(0) });
+
+  const table = (
+    <div className="table">
+      {SEATS.map((seat) => (
+        <Seat
+          key={seat}
+          state={state}
+          seat={seat}
+          showDelta={showDeltas}
+          showDiffs={prefs.showDiffs}
+          showRiichiCancel={riichiCancelSeat === seat}
+          onTap={() => (state.ended ? setModal({ kind: 'result', deg: centerDeg(seatRotation(seat)) }) : setModal({ kind: 'seatMenu', seat }))}
+          onRiichiCancel={undo}
+          upright={landscapeLayout}
+          big={big}
+          hint={events.length === 1}
+          onLongPress={() => {
+            if (state.ended) setModal({ kind: 'result', deg: centerDeg(seatRotation(seat)) });
+            else if (canRiichi(state, seat)) {
+              dispatch({ type: 'riichi', seat });
+              navigator.vibrate?.(30);
+            } else if (state.riichi[seat]) {
+              // リーチ中なら、長押しでリーチを取り消す（真ん中のメニューの「取り消し」で戻せる）
+              dispatch({ type: 'riichiCancel', seat });
+              navigator.vibrate?.(30);
+            } else setModal({ kind: 'seatMenu', seat }); // 1000点未満は、理由の出るメニューを開く
+          }}
+        />
+      ))}
+      <CenterPanel
+        state={state}
+        gameNo={gameNo}
+        flashText={showDeltas && canUndo ? undoDescription : undefined}
+        hideMenuHint={landscapeLayout}
+        share={
+          landscapeLayout && SHARING_AVAILABLE
+            ? {
+                label: share.roomId ? shareLabel : '観戦モードの QR',
+                state: !share.roomId ? 'off' : shareWarn ? 'warn' : 'on',
+                onTap: openShare,
+              }
+            : undefined
+        }
+        onTap={(deg) => setModal(state.ended ? { kind: 'result', deg: centerDeg(deg) } : { kind: 'centerMenu', deg: centerDeg(deg) })}
+      />
+    </div>
+  );
+
   const screen = (
     <>
       {banner(false)}
-      <div className="table">
-        {SEATS.map((seat) => (
-          <Seat
-            key={seat}
-            state={state}
-            seat={seat}
-            showDelta={showDeltas}
-            showDiffs={prefs.showDiffs}
-            showRiichiCancel={riichiCancelSeat === seat}
-            onTap={() => (state.ended ? setModal({ kind: 'result', deg: centerDeg(seatRotation(seat)) }) : setModal({ kind: 'seatMenu', seat }))}
-            onRiichiCancel={undo}
-            upright={landscapeLayout}
-            onLongPress={() => {
-              if (state.ended) setModal({ kind: 'result', deg: centerDeg(seatRotation(seat)) });
-              else if (canRiichi(state, seat)) {
-                dispatch({ type: 'riichi', seat });
-                navigator.vibrate?.(30);
-              } else if (state.riichi[seat]) {
-                // リーチ中なら、長押しでリーチを取り消す（真ん中のメニューの「取り消し」で戻せる）
-                dispatch({ type: 'riichiCancel', seat });
-                navigator.vibrate?.(30);
-              } else setModal({ kind: 'seatMenu', seat }); // 1000点未満は、理由の出るメニューを開く
-            }}
+      {movedNotice && landscapeLayout && !showBanner && (
+        <div className="banner" role="status">
+          <span className="banner-text">対局画面は、横向きが標準になりました</span>
+          <button type="button" className="btn small primary" onClick={() => setTableOrientation('landscape')}>
+            このまま
+          </button>
+          <button type="button" className="btn small" onClick={() => setTableOrientation('portrait')}>
+            縦に戻す
+          </button>
+        </div>
+      )}
+      {landscapeLayout ? (
+        <div className="play-row">
+          {table}
+          <SideBar
+            ended={state.ended}
+            canUndo={canUndo}
+            diffView={prefs.showDiffs && hasSelf && !state.ended ? prefs.diffView : undefined}
+            onDraw={() => setModal({ kind: 'draw', deg: screenDeg })}
+            onResult={() => setModal({ kind: 'result', deg: screenDeg })}
+            onUndo={() => setModal({ kind: 'undo', deg: screenDeg })}
+            onMenu={() => setModal({ kind: 'centerMenu', deg: screenDeg })}
+            onDiffView={(v) => changePrefs({ ...prefs, diffView: v })}
           />
-        ))}
-        <CenterPanel
-          state={state}
-          gameNo={gameNo}
-          flashText={showDeltas && canUndo ? undoDescription : undefined}
-          onTap={(deg) => setModal(state.ended ? { kind: 'result', deg: centerDeg(deg) } : { kind: 'centerMenu', deg: centerDeg(deg) })}
-        />
-      </div>
-      {(saveFailed || wakeLock === 'failed' || wakeLock === 'unsupported' || share.roomId) && (
+        </div>
+      ) : (
+        table
+      )}
+      {(saveFailed || wakeLock === 'failed' || wakeLock === 'unsupported' || (share.roomId && !landscapeLayout)) && (
         <div className="status-line">
-          {share.roomId && (
-            <button type="button" className={`share-badge ${share.status === 'error' || share.notice ? 'warn' : ''}`} onClick={() => setModal({ kind: 'share', deg: centerDeg(0) })}>
-              {share.notice ? '観戦モード中・QR が変わりました' : share.status === 'error' ? '観戦モード中・送れていません' : '観戦モード中'}
+          {share.roomId && !landscapeLayout && (
+            <button type="button" className={`share-badge ${shareWarn ? 'warn' : ''}`} onClick={openShare}>
+              {shareLabel}
             </button>
           )}
           {saveFailed && <span className="save-failed">⚠ 保存できませんでした</span>}
@@ -604,14 +667,7 @@ export default function App() {
         <SettingsDialog
           deg={dlgDeg(modal.deg)}
           prefs={prefs}
-          events={events}
           onChangePrefs={changePrefs}
-          onImport={(ev) => {
-            // 置き換える前に、今の対局の控えを残す
-            stashReplacedGame(events);
-            setEvents(ev);
-            close();
-          }}
           onNewGame={newGame}
           onOpenParticipants={() => setModal({ kind: 'participants', deg: modal.deg })}
           onEndSession={() => setModal({ kind: 'endSession', deg: modal.deg })}
@@ -619,11 +675,12 @@ export default function App() {
         />
       )}
       {modal.kind === 'endSession' && (
-        <EndSessionDialog deg={dlgDeg(modal.deg)} state={state} recordedCount={recordedCount} onEnd={endSession} onClose={close} />
+        <EndSessionDialog deg={dlgDeg(modal.deg)} state={state} recordedCount={recordedCount} onEnd={endSession} onClose={close} turnToPortrait={landscapeLayout} />
       )}
       {modal.kind === 'participants' && participantsDialog(dlgDeg(modal.deg))}
       {modal.kind === 'result' && (
         <ResultDialog
+          turnToPortrait={landscapeLayout}
           state={state}
           deg={dlgDeg(modal.deg)}
           gameNo={gameNo}
@@ -632,7 +689,7 @@ export default function App() {
           onNext={nextGame}
           rotate={(() => {
             const plan = planRotate(state, lastSetup, participants);
-            return { label: plan.dealerLabel, summary: plan.summary, needsSetup: plan.needsSetup };
+            return { label: plan.dealerLabel, summary: landscapeLayout && plan.bottom ? `${plan.summary}／${plan.bottom}` : plan.summary, needsSetup: plan.needsSetup };
           })()}
           onRotate={rotateGame}
           onUndo={() => setModal({ kind: 'undo', deg: modal.deg })}

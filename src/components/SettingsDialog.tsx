@@ -1,19 +1,14 @@
 import { useState } from 'react';
-import type { GameEvent } from '../domain/events';
-import { replay, roundLabel, seatName, type GameState } from '../domain/game';
 import type { DateDisplay } from '../domain/session';
-import { MAX_IMPORT_CHARS } from '../storage/validate';
-import { parseGame, serializeGame, type DialogOrientation, type InputMode, type Prefs } from '../storage/persist';
+import type { DialogOrientation, InputMode, Prefs } from '../storage/persist';
 import { viewportReport } from '../viewport';
 import { Dialog } from './Dialog';
 
-/** 表示の設定と、対局データの書き出し・読み込み */
+/** 対局の切り替えと、表示の設定 */
 export function SettingsDialog({
   deg,
   prefs,
-  events,
   onChangePrefs,
-  onImport,
   onNewGame,
   onOpenParticipants,
   onEndSession,
@@ -21,53 +16,16 @@ export function SettingsDialog({
 }: {
   deg: number;
   prefs: Prefs;
-  events: GameEvent[];
   onChangePrefs: (p: Prefs) => void;
-  onImport: (events: GameEvent[]) => void;
   onNewGame: () => void;
   onOpenParticipants: () => void;
   onEndSession: () => void;
   onClose: () => void;
 }) {
-  const [importText, setImportText] = useState('');
-  const [message, setMessage] = useState('');
   const [confirmNew, setConfirmNew] = useState(false);
   const [report, setReport] = useState('');
-  const exportText = serializeGame(events);
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(exportText);
-      setMessage('書き出したデータをコピーしました');
-    } catch {
-      setMessage('コピーできませんでした。下の欄を長押しして選択してください');
-    }
-  };
-
-  /** 読み込んだ対局（置き換えの確認中） */
-  const [pending, setPending] = useState<GameEvent[] | null>(null);
-
-  const doImport = () => {
-    const text = importText.trim();
-    if (text.length > MAX_IMPORT_CHARS) {
-      setMessage('データが大きすぎます。書き出したデータをそのまま貼り付けてください');
-      return;
-    }
-    const g = parseGame(text);
-    if (!g) {
-      setMessage('読み込めませんでした。書き出したデータをそのまま貼り付けてください');
-      return;
-    }
-    setMessage('');
-    setPending(g.events);
-  };
-
-  /** 確認の文言に使う「東2局・あきら／みずき…」 */
-  const describe = (s: GameState | null) => {
-    if (!s) return '';
-    const names = s.seats.map((seat) => seatName(s, seat)).join('／');
-    return `${s.ended ? '終局' : roundLabel(s.roundIndex, s.seats.length)}・${names}`;
-  };
+  const landscape = prefs.tableOrientation === 'landscape';
 
   const radio = <T extends string>(name: string, value: T, current: T, label: string, onChange: (v: T) => void) => (
     <label className="radio">
@@ -88,7 +46,7 @@ export function SettingsDialog({
         <h3>対局</h3>
         {confirmNew ? (
           <div className="row">
-            <span className="warning">開始画面に移ります。新しい対局を開始するまでは、「対局に戻る」で今の対局に戻れます。</span>
+            <span className="warning">開始画面に移ります。新しい対局を開始するまでは、「対局に戻る」で今の対局に戻れます。{landscape && 'スマホを縦に持ち替えます。'}</span>
             <button type="button" className="btn" onClick={() => setConfirmNew(false)}>
               やめる
             </button>
@@ -113,18 +71,21 @@ export function SettingsDialog({
           ),
         )}
       </section>
-      <section className="settings-section">
-        <h3>入力画面の向き</h3>
-        {(['player', 'fixed'] as DialogOrientation[]).map((m) =>
-          radio(
-            'dialogOrientation',
-            m,
-            prefs.dialogOrientation,
-            { player: 'タップした人の向き', fixed: '一方向（画面の下向き）' }[m],
-            (v) => onChangePrefs({ ...prefs, dialogOrientation: v }),
-          ),
-        )}
-      </section>
+      {/* 横長の画面では、入力画面はいつも画面と同じ向きで開くので、選べるのは縦長のときだけ */}
+      {!landscape && (
+        <section className="settings-section">
+          <h3>入力画面の向き</h3>
+          {(['player', 'fixed'] as DialogOrientation[]).map((m) =>
+            radio(
+              'dialogOrientation',
+              m,
+              prefs.dialogOrientation,
+              { player: 'タップした人の向き', fixed: '一方向（画面の下向き）' }[m],
+              (v) => onChangePrefs({ ...prefs, dialogOrientation: v }),
+            ),
+          )}
+        </section>
+      )}
       <section className="settings-section">
         <h3>対局中の表示</h3>
         {(['on', 'off'] as const).map((m) =>
@@ -144,40 +105,6 @@ export function SettingsDialog({
             (v) => onChangePrefs({ ...prefs, dateDisplay: v }),
           ),
         )}
-      </section>
-      <section className="settings-section">
-        <h3>対局データの書き出し・読み込み</h3>
-        <p className="hint">iPhone では、しばらく使わないと保存データが消えることがあります。長い対局の途中などで書き出しておくと、後から読み込んで再開できます。</p>
-        <button type="button" className="btn" onClick={copy}>
-          書き出してコピー
-        </button>
-        <textarea readOnly value={exportText} rows={3} onFocus={(e) => e.currentTarget.select()} />
-        <textarea
-          placeholder="書き出したデータをここに貼り付け"
-          value={importText}
-          rows={3}
-          onChange={(e) => setImportText(e.target.value)}
-        />
-        {pending ? (
-          <div className="import-confirm">
-            <p className="warning">
-              今の対局（{describe(replay(events))}）を、読み込んだ対局（{describe(replay(pending))}）に置き換えます。今の対局は端末の別の場所に控えを残します。
-            </p>
-            <div className="row">
-              <button type="button" className="btn" onClick={() => setPending(null)}>
-                やめる
-              </button>
-              <button type="button" className="btn primary" onClick={() => onImport(pending)}>
-                置き換える
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button type="button" className="btn" disabled={!importText.trim()} onClick={doImport}>
-            読み込んで再開
-          </button>
-        )}
-        {message && <p className="hint">{message}</p>}
       </section>
       <details className="viewport-info" onToggle={(e) => e.currentTarget.open && setReport(viewportReport())}>
         <summary>画面の寸法</summary>

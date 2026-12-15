@@ -85,17 +85,22 @@ export function CenterMenu({
 }) {
   return (
     <Dialog deg={deg} title="メニュー" onClose={onClose}>
-      <div className="menu-list">
+      <div className={landscape ? 'menu-list pairs' : 'menu-list'}>
         {/* いちばん使う流局は主ボタンの色で大きく。押せないとき（終局後）は普通の色に戻す */}
-        <button type="button" className={ended ? 'btn big draw' : 'btn big draw primary'} disabled={ended} onClick={onDraw}>
-          流局
-        </button>
+        {/* 横長の画面では、流局と取り消しは右端に出ているので、ここには出さない */}
+        {!landscape && (
+          <button type="button" className={ended ? 'btn big draw' : 'btn big draw primary'} disabled={ended} onClick={onDraw}>
+            流局
+          </button>
+        )}
         <button type="button" className="btn big" onClick={onEdit}>
           手動修正
         </button>
-        <button type="button" className="btn big" disabled={!canUndo} onClick={onUndo}>
-          取り消し
-        </button>
+        {!landscape && (
+          <button type="button" className="btn big" disabled={!canUndo} onClick={onUndo}>
+            取り消し
+          </button>
+        )}
         <button type="button" className="btn big" onClick={onSettings}>
           設定
         </button>
@@ -162,6 +167,7 @@ export function ResultDialog({
   onNewGame,
   onEndSession,
   onClose,
+  turnToPortrait = false,
 }: {
   state: GameState;
   deg: number;
@@ -179,6 +185,8 @@ export function ResultDialog({
   onNewGame: () => void;
   onEndSession: () => void;
   onClose: () => void;
+  /** 横長の画面で使っているか（開始画面は縦なので、持ち替えることを添える） */
+  turnToPortrait?: boolean;
 }) {
   const r = finalResult(state);
   // 回り親で続行の確認。始めると前の対局に戻れないので、一度確かめる。二度押しで2回始まらないようにする
@@ -199,7 +207,7 @@ export function ResultDialog({
         <div className="result-actions">
           <button type="button" className="btn primary wide" onClick={onNext}>
             次の対局へ
-            <small>開始画面で確認</small>
+            <small>開始画面で確認{turnToPortrait && '（縦に持ち替えます）'}</small>
           </button>
           {confirming ? (
             <div className="rotate-confirm" role="group" aria-label="回り親で続行の確認">
@@ -220,7 +228,7 @@ export function ResultDialog({
               onClick={() => (rotate.needsSetup ? startRotate() : setConfirming(true))}
             >
               回り親で続行
-              <small>{rotate.needsSetup ? '開始画面で打つ人を選ぶ' : `すぐ開始・${rotate.label}`}</small>
+              <small>{rotate.needsSetup ? `開始画面で打つ人を選ぶ${turnToPortrait ? '（縦に持ち替えます）' : ''}` : `すぐ開始・${rotate.label}`}</small>
             </button>
           )}
           <div className="result-sub-actions two">
@@ -234,10 +242,11 @@ export function ResultDialog({
           <div className="result-sub-actions two separated">
             <button type="button" className="btn" onClick={onNewGame}>
               設定を変えて続ける
-              <small>集計は続きます</small>
+              <small>{turnToPortrait ? '縦に持ち替えます' : '集計は続きます'}</small>
             </button>
             <button type="button" className="btn outlined" onClick={onEndSession}>
               対局を終了して集計
+              {turnToPortrait && <small>縦に持ち替えます</small>}
             </button>
           </div>
         </div>

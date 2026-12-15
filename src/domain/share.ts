@@ -225,7 +225,7 @@ export function parseWatchHash(hash: string): string | null | undefined {
 
 /** 参加者のスマホに覚えておいた、見る画面の向き。「landscape」以外（知らない値・覚えていない）は縦向き */
 export function parseWatchOrientation(raw: string | null): 'portrait' | 'landscape' {
-  return raw === 'landscape' ? 'landscape' : 'portrait';
+  return raw === 'portrait' ? 'portrait' : 'landscape';
 }
 
 /** 最後に送ってからこの時間がたった共有は、切り忘れとみなす */

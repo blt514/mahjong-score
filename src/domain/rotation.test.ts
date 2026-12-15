@@ -9,6 +9,7 @@ import {
   removeFrom,
   renameIn,
   shuffleSeats,
+  turnTable,
   type Names,
 } from './rotation';
 
@@ -75,6 +76,21 @@ describe('ランダム', () => {
     const r = shuffleSeats(['A', 'B', '', 'D'], seats, () => 0);
     expect(r[2]).toBe('');
     expect([r[0], r[1], r[3]].sort()).toEqual(['A', 'B', 'D']);
+  });
+
+  it('下の席を除いて渡すと、下の席の人は動かない', () => {
+    const r = shuffleSeats(['A', 'B', 'C', 'D'], [1, 2, 3], () => 0);
+    expect(r[0]).toBe('A');
+    expect([r[1], r[2], r[3]].sort()).toEqual(['B', 'C', 'D']);
+    expect(r).not.toEqual(['A', 'B', 'C', 'D']);
+  });
+
+  it('卓ごと回すと、選んだ人が下に来て、並び順・起家の人・空席の位置関係は変わらない', () => {
+    const r = turnTable({ names: ['A', 'B', 'C', 'D'], dealerSeat: 1, emptySeat: 2 }, 3);
+    expect(r.names).toEqual(['D', 'A', 'B', 'C']);
+    expect(r.names[r.dealerSeat]).toBe('B');
+    expect(r.names[r.emptySeat]).toBe('C');
+    expect(turnTable(r, 0)).toEqual(r);
   });
 
   it('起家は参加する席から選ぶ', () => {

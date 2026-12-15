@@ -8,6 +8,7 @@ import {
   REST_RULE_LABEL,
   sameName,
   shuffleSeats,
+  turnTable,
   type Names,
   type RestRule,
 } from '../domain/rotation';
@@ -43,6 +44,7 @@ export function SetupScreen({
   backLabel,
   onBack,
   onOpenHistory,
+  landscape,
 }: {
   /** 画面を開いたときの値 */
   initial: LastSetup | null;
@@ -60,6 +62,8 @@ export function SetupScreen({
   onBack?: () => void;
   /** 過去の結果があるときだけ */
   onOpenHistory?: () => void;
+  /** 対局画面を横長で使うか。下の席を操作する人として扱う */
+  landscape: boolean;
 }) {
   const [names, setNames] = useState<Names>(initial?.names ?? ['', '', '', '']);
   const [dealerSeat, setDealerSeat] = useState<Seat>(initial?.dealerSeat ?? 0);
@@ -71,6 +75,7 @@ export function SetupScreen({
   const [umaMode, setUmaMode] = useState<string>(matchedPreset >= 0 ? String(matchedPreset) : CUSTOM);
   const [addingFor, setAddingFor] = useState<Seat | null>(null);
   const [randomCount, setRandomCount] = useState(0);
+  const [lastRandom, setLastRandom] = useState<'seats' | 'dealer'>('seats');
   const [flashSeats, setFlashSeats] = useState<Seat[]>([]);
   const flashTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(flashTimer.current), []);
@@ -126,15 +131,27 @@ export function SetupScreen({
   };
 
   const shuffle = () => {
-    const next = shuffleSeats(names, seats);
+    // 横長で使うときは、下の席（このスマホを操作する人）は動かさず、ほかの人だけを入れ替える
+    const next = shuffleSeats(names, landscape ? seats.filter((s) => s !== 0) : seats);
+    setLastRandom('seats');
     flash(seats.filter((s) => next[s] !== names[s]));
     setNames(next);
     setRandomCount((c) => c + 1);
   };
 
+  /** 並び順と起家の人を変えずに、卓ごと回して、この人を下の席にする */
+  const bringToBottom = (seat: Seat) => {
+    const next = turnTable({ names, dealerSeat, emptySeat }, seat);
+    setNames(next.names);
+    setDealerSeat(next.dealerSeat);
+    setEmptySeat(next.emptySeat);
+    flash([0]);
+  };
+
   const pickDealer = () => {
     const d = randomDealer(seats);
     setDealerSeat(d);
+    setLastRandom('dealer');
     flash([d]);
     setRandomCount((c) => c + 1);
   };
@@ -214,7 +231,11 @@ export function SetupScreen({
 
       <section className="setup-section">
         <h2>席と起家</h2>
-        <p className="hint">スマホを卓の真ん中に置いたときの各席に、座る人を選びます。</p>
+        <p className="hint">
+          {landscape
+            ? '下の席が、このスマホを操作する人です。ほかの人は、その人から見た位置に選びます。'
+            : 'スマホを卓の真ん中に置いたときの各席に、座る人を選びます。'}
+        </p>
         <div className="setup-table">
           {POS.map((pos, i) => {
             const seat = i as Seat;
@@ -277,6 +298,11 @@ export function SetupScreen({
                     <option value={NEW}>＋ 新しい参加者</option>
                   </select>
                 )}
+                {landscape && !isEmpty && seat !== 0 && current.trim() && (
+                  <button type="button" className="btn tiny to-bottom" onClick={() => bringToBottom(seat)}>
+                    この人を下に
+                  </button>
+                )}
               </div>
             );
           })}
@@ -293,6 +319,11 @@ export function SetupScreen({
           <div className="random-result" role="status">
             <span className="random-count">ランダム{randomCount}回目</span>
             <strong>{randomResult}</strong>
+            {lastRandom === 'seats' && (
+              <span className="hint">
+                {`起家の席は変わりません（${POS_LABEL[dealerSeat]}の席${names[dealerSeat].trim() && `・${names[dealerSeat].trim()}さん`}）。「起家をランダムに」でも決められます`}
+              </span>
+            )}
             <span className="hint">この席に移ってください</span>
           </div>
         )}
@@ -481,6 +512,7 @@ export function SetupScreen({
         ))}
         <button type="button" className="btn primary wide" disabled={errors.length > 0} onClick={start}>
           この設定で開始
+          {landscape && <small>始めると横向きになります</small>}
         </button>
       </div>
 

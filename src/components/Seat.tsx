@@ -18,6 +18,8 @@ export function Seat({
   onLongPress,
   readOnly = false,
   upright = false,
+  big = false,
+  hint = false,
 }: {
   state: GameState;
   seat: SeatNo;
@@ -33,6 +35,10 @@ export function Seat({
   readOnly?: boolean;
   /** 席の向きに回さず、正面向きで出す（横長の画面） */
   upright?: boolean;
+  /** 横長の画面で点数を大きく出し、差は下の席の人（自分）から見た分だけを出す */
+  big?: boolean;
+  /** 最初の入力まで、点差の代わりに「押す 和了・リーチ」を出す */
+  hint?: boolean;
 }) {
   const deg = upright ? 0 : seatRotation(seat);
   // 見るだけの席では長押しを受けない（フックは毎回同じ順で呼ぶ）
@@ -54,9 +60,13 @@ export function Seat({
   const result = state.ended ? finalResult(state) : null;
   const rank = result ? result.order.indexOf(seat) + 1 : null;
   const score = result ? result.scores[seat] : state.scores[seat];
-  const diffs = showDiffs && !result ? pointDiffs(state, seat) : null;
+  const showHint = hint && !readOnly && !result;
+  const diffs = showDiffs && !result && !showHint ? pointDiffs(state, seat) : null;
+  /** 下の席の人（自分）から見た、この席の人との差。プラスなら自分が上 */
+  const mine = big && diffs && seat !== 0 && isActive(state, 0) ? state.scores[0] - state.scores[seat] : null;
   const flash = showDelta && delta !== 0;
-  const diffLabel = diffs
+  const mineLabel = mine !== null ? ` 自分が${formatDelta(mine)}点` : '';
+  const allLabel = diffs
     ? ([
         ['上家', diffs.kami],
         ['対面', diffs.toimen],
@@ -70,7 +80,7 @@ export function Seat({
   const seatClass = `seat ${isDealer ? 'dealer' : ''} ${state.riichi[seat] ? 'in-riichi' : ''} ${press.phase !== 'idle' ? `press-${press.phase}` : ''}`;
   const seatLabel = `${seatWind(state, seat)}家${isDealer ? '（親）' : ''} ${seatName(state, seat)} ${score}点${
     result ? ` ${rank}位 ${formatPoints(result.points[seat])}` : ''
-  }${state.riichi[seat] ? ' リーチ中' : ''}${diffLabel}`;
+  }${state.riichi[seat] ? ' リーチ中' : ''}${big ? mineLabel : allLabel}${showHint ? ' 押すと和了・リーチ' : ''}`;
   const head = (
     <span className="seat-head">
       <span className="wind">{seatWind(state, seat)}</span>
@@ -92,6 +102,12 @@ export function Seat({
         <span className="dot" />
       </span>
       <span className="riichi-label">リーチ</span>
+    </span>
+  );
+
+  const hintEl = (
+    <span className="seat-hint" aria-hidden="true">
+      <b>押す</b> 和了・リーチ
     </span>
   );
 
@@ -121,7 +137,7 @@ export function Seat({
         <span className="u-sub raw-score">{score}点</span>
       ) : (
         // リーチ棒の段は、リーチしていなくても高さを残す（下の差の位置が動かないように）
-        <span className={state.riichi[seat] ? 'u-sub' : 'u-sub u-hidden'}>{stick}</span>
+        <span className={state.riichi[seat] || showHint ? 'u-sub' : 'u-sub u-hidden'}>{showHint ? hintEl : stick}</span>
       )}
       {diffAt('down')}
       {flash && (
@@ -133,7 +149,36 @@ export function Seat({
   );
   const cancelCorner = slots ? { right: 'top-right', left: 'top-left', up: 'top-left', down: 'bottom-left' }[slots.outer] : null;
 
-  const inner = uprightInner ?? (
+  // 大きな点数：名前・点数・点差の欄（b-note）・リーチ棒の場所を決めておき、何が出ても点数の位置を動かさない。
+  // 点差の欄には、増減（数秒）・案内・素点も入れ替えて出す。リーチ取消のボタンも同じ欄の位置に重ねる
+  const bigText = result ? formatPoints(result.points[seat]) : String(score);
+  const bigShape = `${sideSeat ? 'big-side' : 'big-row'}${bigText.length > 5 ? ' wide' : ''}`;
+  const bigInner = big && slots && (
+    <>
+      <span className="b-head">{head}</span>
+      <span className="b-score">{scoreEl}</span>
+      <span className="b-note">
+        {result ? (
+          <span className="raw-score">{score}点</span>
+        ) : showRiichiCancel ? null : flash ? (
+          <span className={`delta ${delta > 0 ? 'plus' : 'minus'}`} role="status">
+            {formatDelta(delta)}
+          </span>
+        ) : showHint ? (
+          hintEl
+        ) : (
+          mine !== null && (
+            <span className="mine" aria-hidden="true">
+              自分が <Diff value={mine} />
+            </span>
+          )
+        )}
+      </span>
+      {state.riichi[seat] && <span className="b-stick">{stick}</span>}
+    </>
+  );
+
+  const inner = bigInner || uprightInner || (
     <>
       <span className="seat-side kami" aria-hidden="true">
         {/* リーチ取消のボタンが出ている間は、ボタンの下に隠れるので出さない */}
@@ -149,6 +194,7 @@ export function Seat({
         {scoreEl}
         {result && <span className="raw-score">{score}点</span>}
         {state.riichi[seat] && stick}
+        {showHint && hintEl}
       </span>
       <span className="seat-side shimo">
         {flash ? (
@@ -166,15 +212,21 @@ export function Seat({
     </>
   );
 
+  const shapeClass = bigInner
+    ? `${seatClass} big ${bigShape}`
+    : slots
+      ? `${seatClass} upright${sideSeat ? ` pad-${slots.outer}` : ''}`
+      : seatClass;
+
   return (
     <div className={`seat-area ${POS[seat]}`}>
       <Rotated deg={deg} className="seat-rot">
         {readOnly ? (
-          <div className={upright ? `${seatClass} upright${sideSeat ? ` pad-${slots.outer}` : ''}` : seatClass} role="group" aria-label={seatLabel}>
+          <div className={shapeClass} role="group" aria-label={seatLabel}>
             {inner}
           </div>
         ) : (
-          <button type="button" className={upright ? `${seatClass} upright${sideSeat ? ` pad-${slots.outer}` : ''}` : seatClass} onClick={onTap} aria-label={seatLabel} {...press.handlers}>
+          <button type="button" className={shapeClass} onClick={onTap} aria-label={seatLabel} {...press.handlers}>
             {inner}
             {/* 長押しの間、区画の枠に沿って線が満ちていく */}
             {press.phase !== 'idle' && (
@@ -184,7 +236,17 @@ export function Seat({
             )}
           </button>
         )}
-        {showRiichiCancel && (
+        {showRiichiCancel && bigInner && (
+          // 席と同じマス目を重ね、点差の欄の位置にだけボタンを置く（席を押す邪魔をしない）
+          <div className={`big-layer ${bigShape}`}>
+            <span className="b-note">
+              <button type="button" className="btn riichi-undo" onClick={onRiichiCancel}>
+                リーチ取消
+              </button>
+            </span>
+          </div>
+        )}
+        {showRiichiCancel && !bigInner && (
           <button type="button" className={cancelCorner ? `btn riichi-cancel at-${cancelCorner}` : 'btn riichi-cancel'} onClick={onRiichiCancel}>
             リーチ取消
           </button>

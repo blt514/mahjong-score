@@ -142,6 +142,7 @@ export function WinDialog({
   return (
     <Dialog
       deg={deg}
+      className="win-confirm"
       title={`${title}の確認`}
       onClose={onClose}
       footer={
@@ -160,38 +161,41 @@ export function WinDialog({
         </>
       }
     >
-      <div className="chips">
-        {ordered.map((e) => {
-          const index = entries.indexOf(e);
-          const p = e.value ? paymentLabel(payment(e.value, winType, e.seat === dealer, state.rules)) : '未入力';
-          return (
-            <div key={e.seat} className="chip">
-              <button type="button" className="chip-main" onClick={() => setStep({ kind: 'value', index })}>
-                <strong>{name(e.seat)}</strong>
-                <span>{e.value ? handValueLabel(e.value, state.rules) : ''}</span>
-                <span className="chip-pay">{p}</span>
-                <span className="chip-edit">変更</span>
-              </button>
-              {index > 0 && (
-                <button
-                  type="button"
-                  className="chip-remove"
-                  aria-label={`${name(e.seat)}を外す`}
-                  onClick={() => setEntries(entries.filter((_, i) => i !== index))}
-                >
-                  ✕
+      {/* 横向きでは、ここを左、点数の動きを右に並べる */}
+      <div className="win-side">
+        <div className="chips">
+          {ordered.map((e) => {
+            const index = entries.indexOf(e);
+            const p = e.value ? paymentLabel(payment(e.value, winType, e.seat === dealer, state.rules)) : '未入力';
+            return (
+              <div key={e.seat} className="chip">
+                <button type="button" className="chip-main" onClick={() => setStep({ kind: 'value', index })}>
+                  <strong>{name(e.seat)}</strong>
+                  <span>{e.value ? handValueLabel(e.value, state.rules) : ''}</span>
+                  <span className="chip-pay">{p}</span>
+                  <span className="chip-edit">変更</span>
                 </button>
-              )}
-            </div>
-          );
-        })}
+                {index > 0 && (
+                  <button
+                    type="button"
+                    className="chip-remove"
+                    aria-label={`${name(e.seat)}を外す`}
+                    onClick={() => setEntries(entries.filter((_, i) => i !== index))}
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {winType === 'ron' && loser !== null && <p className="hint">{name(loser)}から</p>}
+        {winType === 'ron' && entries.length < state.seats.length - 1 && (
+          <button type="button" className="btn wide" onClick={() => setStep({ kind: 'addWinner' })}>
+            ＋ 他にもロンした人を追加（ダブロン）
+          </button>
+        )}
       </div>
-      {winType === 'ron' && loser !== null && <p className="hint">{name(loser)}から</p>}
-      {winType === 'ron' && entries.length < state.seats.length - 1 && (
-        <button type="button" className="btn wide" onClick={() => setStep({ kind: 'addWinner' })}>
-          ＋ 他にもロンした人を追加（ダブロン）
-        </button>
-      )}
       {preview && <DeltaPreview state={state} after={preview} perspective={perspective} />}
     </Dialog>
   );

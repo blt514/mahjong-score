@@ -4,7 +4,7 @@ import { roundLabel, seatName, type GameState, type Scores } from '../domain/gam
 import { lastRoundIndex } from '../domain/rules';
 import { Dialog } from './Dialog';
 
-/** 点数・局・本場・供託の手動修正（途中流局・チョンボ・責任払いなどにも使う） */
+/** 点数・局・本場・供託の手動修正（チョンボ・責任払いなどにも使う） */
 export function ManualEditDialog({
   state,
   deg,
@@ -62,7 +62,7 @@ export function ManualEditDialog({
     >
       <div className="edit-grid">
         {order.map((seat) => (
-          <div key={seat} className="edit-row">
+          <div key={seat} className="edit-row seat-score">
             <span>{seatName(state, seat)}</span>
             <span className="stepper">
               <button type="button" className="btn small" onClick={() => setScore(seat, scores[seat] - 1000)}>
@@ -105,7 +105,7 @@ export function ManualEditDialog({
         合計（供託込み）：{total}点
         {total !== expectedTotal && `（本来は${expectedTotal}点。${total > expectedTotal ? '+' : '−'}${Math.abs(total - expectedTotal)}点ずれています）`}
       </p>
-      <p className="hint">途中流局は「本場」を1つ増やしてください。修正後にもう一度、終局かどうかを判定します。</p>
+      <p className="hint">途中流局は「流局」の画面から入れられます。修正後にもう一度、終局かどうかを判定します。</p>
     </Dialog>
   );
 }

@@ -1,4 +1,4 @@
-import type { DrawEvent, GameEvent, GameStartedEvent, ManualEditEvent, Seat, WinEvent } from './events';
+import type { DrawEvent, GameEvent, GameStartedEvent, ManualEditEvent, NewEvent, Seat, WinEvent } from './events';
 import { SEATS } from './events';
 import { lastRoundIndex, normalizeRules, notenPenalty, RIICHI_STICK, type Rules } from './rules';
 import { handValueLabel, payment, paymentLabel } from './score';
@@ -383,6 +383,25 @@ export function formatSigned(p: number): string {
 }
 
 /** 取り消すイベントの説明（「南家 ロン 7700」など） */
+/**
+ * 途中流局（九種九牌など）の記録。点数・局・供託はそのまま、本場だけを1つ増やす手動修正として残す。
+ * リーチの印は、本場が変わるので applyEdit が消す
+ */
+export function abortiveDraw(s: GameState): NewEvent {
+  return { type: 'edit', scores: [...s.scores], roundIndex: s.roundIndex, honba: s.honba + 1, kyotaku: s.kyotaku };
+}
+
+/** 途中流局の記録か（本場だけが1つ増えた手動修正） */
+export function isAbortiveDraw(before: GameState, e: ManualEditEvent): boolean {
+  return (
+    !before.ended &&
+    e.honba === before.honba + 1 &&
+    e.roundIndex === before.roundIndex &&
+    e.kyotaku === before.kyotaku &&
+    before.seats.every((seat) => e.scores[seat] === before.scores[seat])
+  );
+}
+
 export function describeEvent(before: GameState, e: GameEvent): string {
   const name = (seat: Seat) => seatName(before, seat);
   switch (e.type) {
@@ -406,6 +425,6 @@ export function describeEvent(before: GameState, e: GameEvent): string {
         ? '流局（全員ノーテン）'
         : `流局（テンパイ：${e.tenpai.map(name).join('・')}${e.stop ? '・聴牌やめ' : ''}）`;
     case 'edit':
-      return '手動修正';
+      return isAbortiveDraw(before, e) ? `途中流局（${e.honba}本場へ）` : '手動修正';
   }
 }

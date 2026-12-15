@@ -11,6 +11,7 @@ export function EndSessionDialog({
   recordedCount,
   onEnd,
   onClose,
+  turnToPortrait = false,
 }: {
   deg: number;
   /** 今の対局（なければ null） */
@@ -20,6 +21,8 @@ export function EndSessionDialog({
   /** includeCurrent：途中の対局を今の点数で入れるか */
   onEnd: (includeCurrent: boolean) => void;
   onClose: () => void;
+  /** 横長の画面で使っているか（集計は縦なので、持ち替えることを添える） */
+  turnToPortrait?: boolean;
 }) {
   const inProgress = state !== null && !state.ended;
 
@@ -36,6 +39,7 @@ export function EndSessionDialog({
             </button>
             <button type="button" className="btn primary" onClick={() => onEnd(false)}>
               終了して集計を見る
+              {turnToPortrait && <small>縦に持ち替えます</small>}
             </button>
           </>
         }
@@ -52,6 +56,7 @@ export function EndSessionDialog({
   return (
     <Dialog deg={deg} title="対局を終了する" onClose={onClose}>
       <p className="end-message">今の対局はまだ終局していません。集計に入れますか？</p>
+      {turnToPortrait && <p className="hint">集計の画面は縦向きです。スマホを縦に持ち替えます。</p>}
       <div className="end-choices">
         <button type="button" className="btn wide choice" onClick={() => onEnd(true)}>
           今の点数で入れる

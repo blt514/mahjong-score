@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeEvent, type GameEvent, type Seat, type WinEntry } from './events';
 import { DEFAULT_RULES, type Rules } from './rules';
-import { canRiichi, dealerSeat, diffSlots, finalResult, pointDiffs, replay, roundGoshaRokunyu, roundLabel, seatWind, type GameState } from './game';
+import { abortiveDraw, canRiichi, dealerSeat, describeEvent, diffSlots, finalResult, pointDiffs, replay, roundGoshaRokunyu, roundLabel, seatWind, type GameState } from './game';
 import { DEFAULT_SANMA_RULES } from './rules';
 import type { HandValue } from './score';
 
@@ -279,6 +279,34 @@ describe('手動修正と終局・立直', () => {
     const ended = run(...base);
     const fixed = run(...base, edit([25100, 24900, 25000, 25000], ended.roundIndex, ended.honba, ended.kyotaku));
     expect(fixed.ended).toBe(true);
+  });
+
+  it('途中流局は、点数・供託・局はそのまま、本場だけ1つ増え、立直の印が消える', () => {
+    const before = run(start(), riichi(1), riichi(3));
+    const ev = makeEvent(abortiveDraw(before));
+    const after = run(start(), riichi(1), riichi(3), ev as GameEvent);
+    expect(after.scores).toEqual(before.scores);
+    expect(after.kyotaku).toBe(2);
+    expect(after.roundIndex).toBe(before.roundIndex);
+    expect(after.honba).toBe(1);
+    expect(after.riichi).toEqual([false, false, false, false]);
+    expect(after.ended).toBe(false);
+    expect(describeEvent(before, ev as GameEvent)).toBe('途中流局（1本場へ）');
+  });
+
+  it('途中流局は、オーラスでも終局しない', () => {
+    const before = run(start(), edit([40000, 20000, 20000, 20000], 7));
+    const after = run(start(), edit([40000, 20000, 20000, 20000], 7), makeEvent(abortiveDraw(before)) as GameEvent);
+    expect(after.ended).toBe(false);
+    expect(after.honba).toBe(before.honba + 1);
+  });
+
+  it('点数・局・供託も変えた修正や、本場を2つ以上増やした修正は「手動修正」と出す', () => {
+    const before = run(start());
+    expect(describeEvent(before, edit([25000, 25000, 25000, 25000], 0, 2))).toBe('手動修正');
+    expect(describeEvent(before, edit([25000, 25000, 25000, 25000], 1, 1))).toBe('手動修正');
+    expect(describeEvent(before, edit([25000, 25000, 25000, 25000], 0, 1, 1))).toBe('手動修正');
+    expect(describeEvent(before, edit([26000, 24000, 25000, 25000], 0, 1))).toBe('手動修正');
   });
 
   it('本場を1つ増やす修正（途中流局）で、立直の印が消え、もう一度立直できる', () => {

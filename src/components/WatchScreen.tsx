@@ -11,15 +11,19 @@ import {
 } from '../domain/share';
 import { useOrientationGuard } from '../hooks/useOrientationGuard';
 import { useWakeLock } from '../hooks/useWakeLock';
+import type { DiffView } from '../storage/persist';
 import { loadFirebase } from '../sharing/client';
 import { CenterPanel } from './CenterPanel';
 import { Seat } from './Seat';
+import { DiffToggle } from './SideBar';
 import { TableFrame, useScreenDeg } from './TableFrame';
 
 /** 参加者のスマホに覚えておく、自分の名前（卓のスマホのデータとは別のキー） */
 const ME_KEY = 'mjsk.watch.me';
 /** 参加者のスマホに覚えておく、見る画面の向き（卓のスマホの設定とは別のキー） */
 const ORIENTATION_KEY = 'mjsk.watch.orientation';
+/** 参加者のスマホに覚えておく、横向きの画面の点差の表示 */
+const DIFF_KEY = 'mjsk.watch.diffView';
 /** 見ているだけ */
 const NONE = '\u0000none';
 /** 卓のスマホは1分ごとに書き直すので、3分届かなければ「少し前の点数」 */
@@ -51,12 +55,27 @@ const loadOrientation = (): Orientation => {
   try {
     return parseWatchOrientation(localStorage.getItem(ORIENTATION_KEY));
   } catch {
-    return 'portrait';
+    return 'landscape';
   }
 };
 const saveOrientation = (v: Orientation) => {
   try {
     localStorage.setItem(ORIENTATION_KEY, v);
+  } catch {
+    // 覚えられなくても、開いている間は切り替えられる
+  }
+};
+
+const loadDiffView = (): DiffView => {
+  try {
+    return localStorage.getItem(DIFF_KEY) === 'all' ? 'all' : 'self';
+  } catch {
+    return 'self';
+  }
+};
+const saveDiffView = (v: DiffView) => {
+  try {
+    localStorage.setItem(DIFF_KEY, v);
   } catch {
     // 覚えられなくても、開いている間は切り替えられる
   }
@@ -80,6 +99,7 @@ function WatchScreen({ roomId }: { roomId: string }) {
   const [now, setNow] = useState(() => Date.now());
   const [flashing, setFlashing] = useState(false);
   const [orientation, setOrientation] = useState<Orientation>(loadOrientation);
+  const [diffView, setDiffView] = useState<DiffView>(loadDiffView);
   const lastN = useRef<number | null>(null);
   const flashTimer = useRef<number | undefined>(undefined);
   useWakeLock(true);
@@ -158,6 +178,11 @@ function WatchScreen({ roomId }: { roomId: string }) {
     setOrientation(v);
   };
 
+  const changeDiffView = (v: DiffView) => {
+    saveDiffView(v);
+    setDiffView(v);
+  };
+
   if (phase === 'old') {
     return (
       <div className="watch">
@@ -186,7 +211,9 @@ function WatchScreen({ roomId }: { roomId: string }) {
 
   const named = state.seats.filter((s) => state.names[s].trim());
   const mySeat = me && me !== NONE ? named.find((s) => state.names[s].trim() === me) : undefined;
-  const choosing = me === null || (me !== NONE && mySeat === undefined);
+  // 名前を選んだ人が席にいない半荘は、休み。覚えた名前は消さず、次に打つときに自分の席に戻す
+  const resting = me !== null && me !== NONE && mySeat === undefined;
+  const choosing = me === null;
   const ended = phase === 'ended';
 
   if (choosing && !ended) {
@@ -194,6 +221,7 @@ function WatchScreen({ roomId }: { roomId: string }) {
       <div className="watch">
         <h1 className="watch-title">あなたはどの人ですか？</h1>
         <p className="watch-message small">選ぶと、自分の席が画面の下に来ます（このスマホに覚えておきます）</p>
+        {landscapeLayout && <p className="watch-message small">次は横向きの画面で開きます</p>}
         <div className="watch-choose">
           {named.map((s) => (
             <button key={s} type="button" className="btn big" onClick={() => choose(state.names[s].trim())}>
@@ -208,8 +236,10 @@ function WatchScreen({ roomId }: { roomId: string }) {
     );
   }
 
-  // 自分の席が下に来るよう回す（見ているだけの人は、卓のスマホと同じ向き）
+  // 自分の席が下に来るよう回す（見ているだけの人と休みの人は、卓のスマホと同じ向き）
   const shown = mySeat !== undefined ? rotateState(state, mySeat) : state;
+  // 自分の席があるときだけ、点数を大きくして自分から見た差を出す
+  const big = landscapeLayout && mySeat !== undefined && diffView === 'self';
   const stale = !ended && updatedAt !== null && now - updatedAt > STALE_MS;
   const warning = ended
     ? '共有は終わりました'
@@ -248,6 +278,7 @@ function WatchScreen({ roomId }: { roomId: string }) {
             onTap={noop}
             onRiichiCancel={noop}
             upright={landscapeLayout}
+            big={big}
             readOnly
           />
         ))}
@@ -267,7 +298,11 @@ function WatchScreen({ roomId }: { roomId: string }) {
         ) : (
           updatedAt !== null && <span>{timeLabel(updatedAt)} 更新</span>
         )}
+        {resting && !ended && <span className="watch-resting">{me}さんは今は休みです</span>}
         <span className="watch-actions">
+          {landscapeLayout && mySeat !== undefined && !shown.ended && (
+            <DiffToggle value={diffView} onChange={changeDiffView} className="share-badge" />
+          )}
           <button
             type="button"
             className="share-badge"
