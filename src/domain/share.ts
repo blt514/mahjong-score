@@ -228,6 +228,14 @@ export function parseWatchOrientation(raw: string | null): 'portrait' | 'landsca
   return raw === 'landscape' ? 'landscape' : 'portrait';
 }
 
+/** 最後に送ってからこの時間がたった共有は、切り忘れとみなす */
+export const SHARE_EXPIRE_MS = 12 * 3600_000;
+
+/** 共有の切り忘れか（送った時刻が分からないときは、切り忘れとみなさない） */
+export function isShareExpired(lastSentAt: number | null, now: number): boolean {
+  return lastSentAt !== null && now - lastSentAt >= SHARE_EXPIRE_MS;
+}
+
 /** 見る画面の URL */
 export function watchUrl(base: string, roomId: string): string {
   // 卓のスマホの URL に付いている「?…」や「#…」は QR に入れない

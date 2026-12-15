@@ -3,11 +3,13 @@ import { makeEvent, type Seat } from './events';
 import { dealerSeat, finalResult, pointDiffs, replay, roundLabel, seatWind, type GameState } from './game';
 import { DEFAULT_RULES, DEFAULT_SANMA_RULES } from './rules';
 import {
+  isShareExpired,
   newRoomId,
   parseShareView,
   parseWatchHash,
   parseWatchOrientation,
   ROOM_ID_PATTERN,
+  SHARE_EXPIRE_MS,
   rotateState,
   shareView,
   shouldFlash,
@@ -193,6 +195,18 @@ describe('部屋番号とURL', () => {
     expect(watchUrl('https://x.test/app/#old', 'A'.repeat(22))).toBe(`https://x.test/app/#watch=${'A'.repeat(22)}`);
     // ?以降（広告の計測の印など）は入れない
     expect(watchUrl('https://x.test/app/?utm_source=x&id=1#old', 'A'.repeat(22))).toBe(`https://x.test/app/#watch=${'A'.repeat(22)}`);
+  });
+});
+
+describe('共有の切り忘れ', () => {
+  it('最後に送ってから12時間で切り忘れとみなす', () => {
+    expect(SHARE_EXPIRE_MS).toBe(12 * 60 * 60 * 1000);
+    expect(isShareExpired(1000, 1000 + SHARE_EXPIRE_MS - 1)).toBe(false);
+    expect(isShareExpired(1000, 1000 + SHARE_EXPIRE_MS)).toBe(true);
+  });
+  it('送った時刻が分からない・時計が戻ったときは続ける', () => {
+    expect(isShareExpired(null, 1000)).toBe(false);
+    expect(isShareExpired(5000, 1000)).toBe(false);
   });
 });
 
