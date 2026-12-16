@@ -383,14 +383,16 @@ export function formatSigned(p: number): string {
 }
 
 /**
- * 途中流局（九種九牌など）の記録。点数・局・供託はそのまま、手動修正に印を付けて残す。
- * addHonba：本場を1つ増やすか（増やさない決まりで打つこともある）。どちらでも、リーチの印は applyEdit が消す
+ * 途中流局（九種九牌など）の記録。点数・供託はそのまま、手動修正に印を付けて残す。決まりが卓によって違うので、次の2つは選べる。
+ * addHonba：本場を1つ増やすか（増やさないときは、親が流れても今の本場のまま）
+ * dealerPasses：親が流れて次の局に進むか
+ * リーチの印を消すのと、オーラスで親が流れたときの終局の判定は applyEdit がする
  */
-export function abortiveDraw(s: GameState, addHonba: boolean): NewEvent {
+export function abortiveDraw(s: GameState, { addHonba, dealerPasses }: { addHonba: boolean; dealerPasses: boolean }): NewEvent {
   return {
     type: 'edit',
     scores: [...s.scores],
-    roundIndex: s.roundIndex,
+    roundIndex: s.roundIndex + (dealerPasses ? 1 : 0),
     honba: s.honba + (addHonba ? 1 : 0),
     kyotaku: s.kyotaku,
     abort: true,
@@ -437,6 +439,6 @@ export function describeEvent(before: GameState, e: GameEvent): string {
         : `流局（テンパイ：${e.tenpai.map(name).join('・')}${e.stop ? '・聴牌やめ' : ''}）`;
     case 'edit':
       if (!isAbortiveDraw(before, e)) return '手動修正';
-      return `途中流局（${e.honba}本場${e.honba === before.honba ? 'のまま' : 'へ'}）`;
+      return `途中流局（${e.roundIndex === before.roundIndex ? '' : '親流れ・'}${e.honba}本場${e.honba === before.honba ? 'のまま' : 'へ'}）`;
   }
 }

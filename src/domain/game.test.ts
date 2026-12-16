@@ -18,6 +18,9 @@ const draw = (...tenpai: Seat[]) => makeEvent({ type: 'draw', tenpai });
 const edit = (scores: [number, number, number, number], roundIndex: number, honba = 0, kyotaku = 0) =>
   makeEvent({ type: 'edit', scores, roundIndex, honba, kyotaku });
 
+/** 途中流局で、親は続け、本場を増やす（最初に選ばれている動き） */
+const keep = { addHonba: true, dealerPasses: false };
+
 const run = (...events: GameEvent[]): GameState => {
   const s = replay(events);
   if (!s) throw new Error('replay failed');
@@ -283,7 +286,7 @@ describe('手動修正と終局・立直', () => {
 
   it('途中流局は、点数・供託・局はそのまま、本場だけ1つ増え、立直の印が消える', () => {
     const before = run(start(), riichi(1), riichi(3));
-    const ev = makeEvent(abortiveDraw(before, true));
+    const ev = makeEvent(abortiveDraw(before, keep));
     const after = run(start(), riichi(1), riichi(3), ev as GameEvent);
     expect(after.scores).toEqual(before.scores);
     expect(after.kyotaku).toBe(2);
@@ -296,7 +299,7 @@ describe('手動修正と終局・立直', () => {
 
   it('本場を増やさない途中流局は、点数・供託・局・本場がそのままで、立直の印が消える', () => {
     const before = run(start(), riichi(1), riichi(3));
-    const ev = makeEvent(abortiveDraw(before, false)) as GameEvent;
+    const ev = makeEvent(abortiveDraw(before, { addHonba: false, dealerPasses: false })) as GameEvent;
     const after = run(start(), riichi(1), riichi(3), ev);
     expect(after.scores).toEqual(before.scores);
     expect(after.kyotaku).toBe(2);
@@ -310,10 +313,49 @@ describe('手動修正と終局・立直', () => {
 
   it('本場を増やさない途中流局も、オーラスで終局しない', () => {
     const last = edit([40000, 20000, 20000, 20000], 7, 2);
-    const after = run(start(), last, makeEvent(abortiveDraw(run(start(), last), false)) as GameEvent);
+    const after = run(start(), last, makeEvent(abortiveDraw(run(start(), last), { addHonba: false, dealerPasses: false })) as GameEvent);
     expect(after.ended).toBe(false);
     expect(after.honba).toBe(2);
   });
+
+  it.each([
+    [true, 2, '途中流局（親流れ・2本場へ）'],
+    [false, 1, '途中流局（親流れ・1本場のまま）'],
+  ])('親が流れる途中流局（本場を増やす：%s）は、次の局に進み、点数・供託はそのまま', (addHonba, honba, text) => {
+    const first = [start({}, 3), edit([25000, 25000, 25000, 25000], 0, 1), riichi(1)];
+    const before = run(...first);
+    const ev = makeEvent(abortiveDraw(before, { addHonba, dealerPasses: true })) as GameEvent;
+    const after = run(...first, ev);
+    expect(dealerSeat(before)).toBe(3);
+    expect(dealerSeat(after)).toBe(0);
+    expect(after).toMatchObject({ roundIndex: 1, honba, kyotaku: 1, scores: before.scores, ended: false });
+    expect(after.riichi).toEqual([false, false, false, false]);
+    expect(describeEvent(before, ev)).toBe(text);
+  });
+
+  it('三麻の親が流れる途中流局は、空席を飛ばして親が移る', () => {
+    const s0 = makeEvent({ type: 'start', rules: DEFAULT_SANMA_RULES, names: ['', '', '', ''], dealerSeat: 2, emptySeat: 3 });
+    const after = run(s0, makeEvent(abortiveDraw(run(s0), { addHonba: true, dealerPasses: true })) as GameEvent);
+    expect(dealerSeat(after)).toBe(0);
+  });
+
+  it.each([
+    ['延長戦なしのオーラスは終局', { extension: false }, 7, [25000, 25000, 25000, 25000], true],
+    ['延長戦ありで、基準点に届いた人がいれば終局', { extension: true }, 7, [40000, 20000, 20000, 20000], true],
+    ['延長戦ありで、誰も届いていなければ延長戦へ', { extension: true }, 7, [25000, 25000, 25000, 25000], false],
+    ['延長戦の最後の局は終局', { extension: true }, 11, [25000, 25000, 25000, 25000], true],
+  ] as [string, Partial<Rules>, number, [number, number, number, number], boolean][])(
+    '親が流れる途中流局：%s',
+    (_, rules, round, scores, ended) => {
+      const first = [start(rules), edit(scores, round)];
+      const before = run(...first);
+      expect(before.ended).toBe(false);
+      const after = run(...first, makeEvent(abortiveDraw(before, { addHonba: true, dealerPasses: true })) as GameEvent);
+      expect(after.ended).toBe(ended);
+      // ふつうの流局で親が流れたとき（全員ノーテン）と同じ判定になる
+      expect(run(...first, makeEvent({ type: 'draw', tenpai: [] })).ended).toBe(ended);
+    },
+  );
 
   it('前の版の、印のない途中流局の記録も「途中流局」と出す', () => {
     expect(describeEvent(run(start()), edit([25000, 25000, 25000, 25000], 0, 1))).toBe('途中流局（1本場へ）');
@@ -330,7 +372,7 @@ describe('手動修正と終局・立直', () => {
 
   it('途中流局は、オーラスでも終局しない', () => {
     const before = run(start(), edit([40000, 20000, 20000, 20000], 7));
-    const after = run(start(), edit([40000, 20000, 20000, 20000], 7), makeEvent(abortiveDraw(before, true)) as GameEvent);
+    const after = run(start(), edit([40000, 20000, 20000, 20000], 7), makeEvent(abortiveDraw(before, keep)) as GameEvent);
     expect(after.ended).toBe(false);
     expect(after.honba).toBe(before.honba + 1);
   });

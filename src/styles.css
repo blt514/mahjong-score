@@ -1200,7 +1200,7 @@ h3 {
   gap: 10px;
 }
 .round-choices .btn[aria-pressed='true'],
-.abort-honba .btn[aria-pressed='true'] {
+.abort-choice .btn[aria-pressed='true'] {
   background: var(--text);
   border-color: var(--text);
   color: var(--bg);
@@ -2759,26 +2759,33 @@ h3 {
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   text-align: center;
-  font-size: 15px;
+  font-size: 14px;
   color: var(--text-dim);
 }
 .abort-note strong {
   font-size: 19px;
   color: var(--text);
 }
-/* 次の本場を選ぶ */
-.abort-honba {
+/* 途中流局の親と本場を選ぶ行 */
+.abort-choice {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 2.4em repeat(2, minmax(0, 1fr));
+  align-items: center;
   gap: 8px;
 }
-.abort-honba .btn {
+.abort-choice > span {
+  text-align: left;
+  font-weight: 700;
+  color: var(--text);
+}
+.abort-choice .btn {
   display: block;
-  min-height: 56px;
-  padding: 8px 4px;
-  font-size: 16px;
+  min-height: 48px;
+  padding: 6px 2px;
+  font-size: 15px;
+  white-space: nowrap;
 }
 .btn.abort {
   padding-inline: 4px;

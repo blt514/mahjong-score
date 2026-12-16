@@ -49,7 +49,9 @@ describe('読み込むデータの検証', () => {
     const ev = [
       ...good().slice(0, 1),
       makeEvent({ type: 'edit', scores: [25000, 25000, 25000, 25000], roundIndex: 0, honba: 0, kyotaku: 0, abort: true }),
+      makeEvent({ type: 'edit', scores: [25000, 25000, 25000, 25000], roundIndex: 1, honba: 0, kyotaku: 0, abort: true }),
     ];
+    expect(parseGame(serializeGame(ev))?.events[2]).toMatchObject({ roundIndex: 1, abort: true });
     expect(parseGame(serializeGame(ev))?.events[1]).toMatchObject({ type: 'edit', abort: true });
   });
 
