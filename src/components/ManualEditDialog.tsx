@@ -3,6 +3,7 @@ import { SEATS, type NewEvent, type Seat } from '../domain/events';
 import { roundLabel, seatName, type GameState, type Scores } from '../domain/game';
 import { lastRoundIndex } from '../domain/rules';
 import { Dialog } from './Dialog';
+import { ScoreKeypad } from './ScoreKeypad';
 
 /** 点数・局・本場・供託の手動修正（チョンボ・責任払いなどにも使う） */
 export function ManualEditDialog({
@@ -22,6 +23,9 @@ export function ManualEditDialog({
   const [roundIndex, setRoundIndex] = useState(state.roundIndex);
   const [honba, setHonba] = useState(state.honba);
   const [kyotaku, setKyotaku] = useState(state.kyotaku);
+  const [pickingRound, setPickingRound] = useState(false);
+  /** 点数を数字ボタンで入れている人 */
+  const [typingSeat, setTypingSeat] = useState<Seat | null>(null);
 
   const expectedTotal = state.rules.startingPoints * state.seats.length;
   const total = scores.reduce((a, b) => a + b, 0) + kyotaku * 1000;
@@ -32,12 +36,61 @@ export function ManualEditDialog({
   const order = SEATS.map((_, k) => ((perspective + k) % 4) as Seat).filter((s) => state.seats.includes(s));
 
   const setScore = (seat: Seat, v: number) => setScores(scores.map((x, i) => (i === seat ? v : x)) as Scores);
-  const num = (v: string) => (Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : 0);
   const unchanged =
     scores.every((x, i) => x === state.scores[i]) &&
     roundIndex === state.roundIndex &&
     honba === state.honba &&
     kyotaku === state.kyotaku;
+
+  if (typingSeat !== null) {
+    return (
+      <ScoreKeypad
+        deg={deg}
+        name={seatName(state, typingSeat)}
+        before={state.scores[typingSeat]}
+        value={scores[typingSeat]}
+        onDecide={(v) => {
+          setScore(typingSeat, v);
+          setTypingSeat(null);
+        }}
+        onBack={() => setTypingSeat(null)}
+      />
+    );
+  }
+
+  // 局はこの画面の中で選ぶ。スマホの選択欄（select）は、いつもスマホの向きで開き、横向きの画面と合わないため
+  if (pickingRound) {
+    const back = () => setPickingRound(false);
+    return (
+      <Dialog
+        deg={deg}
+        title="手動修正：局を選ぶ"
+        onClose={back}
+        footer={
+          <button type="button" className="btn" onClick={back}>
+            ← 戻る
+          </button>
+        }
+      >
+        <div className="round-choices" style={{ gridTemplateColumns: `repeat(${state.seats.length}, minmax(0, 1fr))` }}>
+          {rounds.map((r) => (
+            <button
+              key={r}
+              type="button"
+              className="btn"
+              aria-pressed={r === roundIndex}
+              onClick={() => {
+                setRoundIndex(r);
+                back();
+              }}
+            >
+              {roundLabel(r, state.seats.length)}
+            </button>
+          ))}
+        </div>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog
@@ -71,14 +124,14 @@ export function ManualEditDialog({
               <button type="button" className="btn small" onClick={() => setScore(seat, scores[seat] - 100)}>
                 −100
               </button>
-              <input
-                type="number"
-                inputMode="numeric"
-                step={100}
-                aria-label={`${seatName(state, seat)}の点数`}
-                value={scores[seat]}
-                onChange={(e) => setScore(seat, num(e.target.value))}
-              />
+              <button
+                type="button"
+                className="score-input"
+                aria-label={`${seatName(state, seat)}の点数 ${scores[seat]}。押して数字で入れる`}
+                onClick={() => setTypingSeat(seat)}
+              >
+                {scores[seat]}
+              </button>
               <button type="button" className="btn small" onClick={() => setScore(seat, scores[seat] + 100)}>
                 +100
               </button>
@@ -88,16 +141,18 @@ export function ManualEditDialog({
             </span>
           </div>
         ))}
-        <label className="edit-row">
+        <div className="edit-row">
           <span>局</span>
-          <select value={roundIndex} onChange={(e) => setRoundIndex(Number(e.target.value))}>
-            {rounds.map((r) => (
-              <option key={r} value={r}>
-                {roundLabel(r, state.seats.length)}
-              </option>
-            ))}
-          </select>
-        </label>
+          <button
+            type="button"
+            className="btn round-pick"
+            aria-label={`局：${roundLabel(roundIndex, state.seats.length)}。押して選ぶ`}
+            onClick={() => setPickingRound(true)}
+          >
+            {roundLabel(roundIndex, state.seats.length)}
+            <span aria-hidden="true">▾</span>
+          </button>
+        </div>
         <CountRow label="本場" unit="本場" value={honba} onChange={setHonba} />
         <CountRow label="供託" unit="本" value={kyotaku} onChange={setKyotaku} />
       </div>

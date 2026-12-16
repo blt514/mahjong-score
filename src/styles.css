@@ -1189,6 +1189,25 @@ h3 {
   min-width: 5em;
   font-weight: 600;
 }
+.btn.round-pick {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.round-choices {
+  display: grid;
+  gap: 10px;
+}
+.round-choices .btn[aria-pressed='true'] {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+.round-choices .btn {
+  min-height: 56px;
+  font-size: 20px;
+}
 .stepper {
   width: 100%;
   display: grid;
@@ -1200,10 +1219,65 @@ h3 {
   padding: 4px 6px;
   font-size: 13px;
 }
-.stepper input {
+/* 点数の欄。押すと数字ボタンの画面になる */
+.score-input {
+  font: inherit;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
   width: 100%;
   min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
   text-align: right;
+  color: var(--text);
+  background: #0b120f;
+  border: 1px solid var(--btn-border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+/* 点数の数字ボタン */
+.score-pad {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.score-pad-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.score-pad-before {
+  color: var(--text-dim);
+}
+.score-pad-value {
+  font-size: 48px;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.score-pad-diff {
+  margin-bottom: 6px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.score-pad-diff.plus {
+  color: var(--plus);
+}
+.score-pad-diff.minus {
+  color: var(--minus);
+}
+.score-pad-keys {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.score-pad-keys .btn {
+  min-height: 56px;
+  font-size: 22px;
 }
 .stepper.count {
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -2818,15 +2892,25 @@ h3 {
     flex-shrink: 0;
     line-height: 1.2;
   }
-  .edit-row select {
+  .edit-row .round-pick {
+    min-height: 42px;
+    padding: 4px 8px;
     flex: 1;
     min-width: 0;
   }
   .stepper {
     gap: 5px;
   }
-  .stepper input {
+  .score-input {
     padding: 6px;
+  }
+  .score-pad {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+  .score-pad-keys .btn {
+    min-height: 46px;
+    padding: 4px;
   }
   .stepper.count .btn.small {
     min-width: 44px;
