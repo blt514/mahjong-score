@@ -45,6 +45,14 @@ describe('読み込むデータの検証', () => {
     expect(parseGame(serializeGame(good()))).not.toBeNull();
   });
 
+  it('途中流局の印は、保存して読み直しても残る', () => {
+    const ev = [
+      ...good().slice(0, 1),
+      makeEvent({ type: 'edit', scores: [25000, 25000, 25000, 25000], roundIndex: 0, honba: 0, kyotaku: 0, abort: true }),
+    ];
+    expect(parseGame(serializeGame(ev))?.events[1]).toMatchObject({ type: 'edit', abort: true });
+  });
+
   it('三麻のデータも読み込める', () => {
     const ev = [
       makeEvent({ type: 'start', rules: DEFAULT_SANMA_RULES, names: ['A', 'B', 'C', ''], dealerSeat: 0, emptySeat: 3 }),
@@ -68,6 +76,8 @@ describe('読み込むデータの検証', () => {
     ['聴牌が真偽値でなく文字', 3, { tenpai: ['1'] }],
     ['聴牌やめが文字列', 3, { stop: 'yes' }],
     ['供託が文字列', 4, { kyotaku: '5' }],
+    ['途中流局の印が文字列', 4, { abort: 'yes' }],
+    ['途中流局の印が false', 4, { abort: false }],
     ['本場が負の数', 4, { honba: -1 }],
     ['局が小数', 4, { roundIndex: 1.5 }],
     ['局が範囲外', 4, { roundIndex: 999 }],

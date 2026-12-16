@@ -1199,7 +1199,8 @@ h3 {
   display: grid;
   gap: 10px;
 }
-.round-choices .btn[aria-pressed='true'] {
+.round-choices .btn[aria-pressed='true'],
+.abort-honba .btn[aria-pressed='true'] {
   background: var(--text);
   border-color: var(--text);
   color: var(--bg);
@@ -2758,7 +2759,7 @@ h3 {
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 12px;
   text-align: center;
   font-size: 15px;
   color: var(--text-dim);
@@ -2767,7 +2768,21 @@ h3 {
   font-size: 19px;
   color: var(--text);
 }
+/* 次の本場を選ぶ */
+.abort-honba {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.abort-honba .btn {
+  display: block;
+  min-height: 56px;
+  padding: 8px 4px;
+  font-size: 16px;
+}
 .btn.abort {
+  padding-inline: 4px;
+  white-space: nowrap;
   background: transparent;
   border-style: dashed;
 }

@@ -106,7 +106,8 @@ export function isValidEvent(x: unknown, start?: { players: 3 | 4; emptySeat?: S
         x.scores.every((p) => isInt(p, -MAX_POINTS, MAX_POINTS)) &&
         isInt(x.roundIndex, 0, start?.maxRound ?? 100) &&
         isInt(x.honba, 0, MAX_COUNT) &&
-        isInt(x.kyotaku, 0, MAX_COUNT)
+        isInt(x.kyotaku, 0, MAX_COUNT) &&
+        (x.abort === undefined || x.abort === true)
       );
   }
   return false;

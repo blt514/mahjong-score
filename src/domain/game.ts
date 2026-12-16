@@ -259,8 +259,8 @@ export function canTenpaiYame(s: GameState, tenpai: readonly Seat[]): boolean {
 function applyEdit(s: GameState, e: ManualEditEvent): GameState {
   const scores = SEATS.map((seat) => (isActive(s, seat) ? e.scores[seat] : 0)) as Scores;
   const deltas = scores.map((x, i) => x - s.scores[i]) as Scores;
-  // 局か本場を変えたら、別の局になったとみなす（立直の印を消し、終局の判定をやり直す）
-  const roundChanged = e.roundIndex !== s.roundIndex || e.honba !== s.honba;
+  // 局か本場を変えたときと途中流局は、別の局になったとみなす（立直の印を消し、終局の判定をやり直す）
+  const roundChanged = e.roundIndex !== s.roundIndex || e.honba !== s.honba || e.abort === true;
   const next: GameState = {
     ...s,
     scores,
@@ -382,17 +382,24 @@ export function formatSigned(p: number): string {
   return p > 0 ? `+${p}` : p < 0 ? `−${-p}` : '±0';
 }
 
-/** 取り消すイベントの説明（「南家 ロン 7700」など） */
 /**
- * 途中流局（九種九牌など）の記録。点数・局・供託はそのまま、本場だけを1つ増やす手動修正として残す。
- * リーチの印は、本場が変わるので applyEdit が消す
+ * 途中流局（九種九牌など）の記録。点数・局・供託はそのまま、手動修正に印を付けて残す。
+ * addHonba：本場を1つ増やすか（増やさない決まりで打つこともある）。どちらでも、リーチの印は applyEdit が消す
  */
-export function abortiveDraw(s: GameState): NewEvent {
-  return { type: 'edit', scores: [...s.scores], roundIndex: s.roundIndex, honba: s.honba + 1, kyotaku: s.kyotaku };
+export function abortiveDraw(s: GameState, addHonba: boolean): NewEvent {
+  return {
+    type: 'edit',
+    scores: [...s.scores],
+    roundIndex: s.roundIndex,
+    honba: s.honba + (addHonba ? 1 : 0),
+    kyotaku: s.kyotaku,
+    abort: true,
+  };
 }
 
-/** 途中流局の記録か（本場だけが1つ増えた手動修正） */
+/** 途中流局の記録か。印のない前の版の記録は、本場だけが1つ増えた手動修正を途中流局とみなす */
 export function isAbortiveDraw(before: GameState, e: ManualEditEvent): boolean {
+  if (e.abort) return true;
   return (
     !before.ended &&
     e.honba === before.honba + 1 &&
@@ -429,6 +436,7 @@ export function describeEvent(before: GameState, e: GameEvent): string {
         ? '流局（全員ノーテン）'
         : `流局（テンパイ：${e.tenpai.map(name).join('・')}${e.stop ? '・聴牌やめ' : ''}）`;
     case 'edit':
-      return isAbortiveDraw(before, e) ? `途中流局（${e.honba}本場へ）` : '手動修正';
+      if (!isAbortiveDraw(before, e)) return '手動修正';
+      return `途中流局（${e.honba}本場${e.honba === before.honba ? 'のまま' : 'へ'}）`;
   }
 }

@@ -68,6 +68,8 @@ export interface ManualEditEvent extends EventBase {
   roundIndex: number;
   honba: number;
   kyotaku: number;
+  /** 途中流局の印。本場を増やさない途中流局は、ほかの値がすべて同じなので、これで見分ける */
+  abort?: true;
 }
 
 export type GameEvent = GameStartedEvent | RiichiEvent | RiichiCancelEvent | WinEvent | DrawEvent | ManualEditEvent;

@@ -283,7 +283,7 @@ describe('手動修正と終局・立直', () => {
 
   it('途中流局は、点数・供託・局はそのまま、本場だけ1つ増え、立直の印が消える', () => {
     const before = run(start(), riichi(1), riichi(3));
-    const ev = makeEvent(abortiveDraw(before));
+    const ev = makeEvent(abortiveDraw(before, true));
     const after = run(start(), riichi(1), riichi(3), ev as GameEvent);
     expect(after.scores).toEqual(before.scores);
     expect(after.kyotaku).toBe(2);
@@ -292,6 +292,31 @@ describe('手動修正と終局・立直', () => {
     expect(after.riichi).toEqual([false, false, false, false]);
     expect(after.ended).toBe(false);
     expect(describeEvent(before, ev as GameEvent)).toBe('途中流局（1本場へ）');
+  });
+
+  it('本場を増やさない途中流局は、点数・供託・局・本場がそのままで、立直の印が消える', () => {
+    const before = run(start(), riichi(1), riichi(3));
+    const ev = makeEvent(abortiveDraw(before, false)) as GameEvent;
+    const after = run(start(), riichi(1), riichi(3), ev);
+    expect(after.scores).toEqual(before.scores);
+    expect(after.kyotaku).toBe(2);
+    expect(after.roundIndex).toBe(before.roundIndex);
+    expect(after.honba).toBe(0);
+    expect(after.riichi).toEqual([false, false, false, false]);
+    expect(after.ended).toBe(false);
+    expect(describeEvent(before, ev)).toBe('途中流局（0本場のまま）');
+    expect(run(start(), riichi(1), riichi(3), ev, riichi(1)).kyotaku).toBe(3);
+  });
+
+  it('本場を増やさない途中流局も、オーラスで終局しない', () => {
+    const last = edit([40000, 20000, 20000, 20000], 7, 2);
+    const after = run(start(), last, makeEvent(abortiveDraw(run(start(), last), false)) as GameEvent);
+    expect(after.ended).toBe(false);
+    expect(after.honba).toBe(2);
+  });
+
+  it('前の版の、印のない途中流局の記録も「途中流局」と出す', () => {
+    expect(describeEvent(run(start()), edit([25000, 25000, 25000, 25000], 0, 1))).toBe('途中流局（1本場へ）');
   });
 
   it('和了の説明は、1人なら「名前 ツモ」と内容の2行、ダブロンは放銃者のあとに1人1行', () => {
@@ -305,7 +330,7 @@ describe('手動修正と終局・立直', () => {
 
   it('途中流局は、オーラスでも終局しない', () => {
     const before = run(start(), edit([40000, 20000, 20000, 20000], 7));
-    const after = run(start(), edit([40000, 20000, 20000, 20000], 7), makeEvent(abortiveDraw(before)) as GameEvent);
+    const after = run(start(), edit([40000, 20000, 20000, 20000], 7), makeEvent(abortiveDraw(before, true)) as GameEvent);
     expect(after.ended).toBe(false);
     expect(after.honba).toBe(before.honba + 1);
   });
