@@ -1,11 +1,11 @@
 import { useState, type CSSProperties } from 'react';
 import type { Rules } from '../domain/rules';
 import {
-  hanfuOptions,
+  hanemanOptions,
+  hanTabOptions,
   HAN_TABS,
   isNoHundred,
   limitTier,
-  limitOptions,
   noHundredOptions,
   pointOptions,
   type HandValue,
@@ -50,14 +50,14 @@ export function ValuePicker({
     options = pointOptions(winType, isDealer, rules);
     mode = 'points';
   } else if (tab === 'limit') {
-    options = limitOptions(winType, isDealer, rules);
+    options = hanemanOptions(winType, isDealer, rules);
     mode = 'limit';
   } else {
-    options = hanfuOptions(tab, winType, isDealer, rules);
+    options = hanTabOptions(tab, winType, isDealer, rules);
     mode = 'fu';
   }
 
-  const tabLabel = (t: Tab) => (t === 'points' ? '点数' : t === 'limit' ? '満貫〜' : `${t}翻`);
+  const tabLabel = (t: Tab) => (t === 'points' ? '点数' : t === 'limit' ? '跳満〜' : `${t}翻`);
 
   return (
     <div className="value-picker">

@@ -3,6 +3,8 @@ import {
   limitTier,
   FU_LIST,
   hanfuOptions,
+  hanemanOptions,
+  hanTabOptions,
   handValueLabel,
   noHundredOptions,
   isValidHanFu,
@@ -116,6 +118,32 @@ describe('翻符の組み合わせ表', () => {
     expect(fus).toEqual([25, 30, 40, 50, 60]);
     const fus4 = hanfuOptions(4, 'tsumo', false, kiriage).map((o) => (o.value.kind === 'hanfu' ? o.value.fu : 0));
     expect(fus4).toEqual([20, 25]);
+  });
+});
+
+describe('翻のタブと跳満〜のタブ', () => {
+  const labels = (opts: { label: string; value: HandValue }[]) =>
+    opts.map((o) => (o.value.kind === 'hanfu' ? `${o.value.fu}符` : o.label));
+  it('4翻のタブの最後に満貫がある', () => {
+    expect(labels(hanTabOptions(4, 'tsumo', false, noKiriage))).toEqual(['20符', '25符', '30符', '満貫']);
+    expect(labels(hanTabOptions(4, 'ron', true, noKiriage))).toEqual(['25符', '30符', '満貫']);
+    const m = hanTabOptions(4, 'ron', false, noKiriage).at(-1)!;
+    expect(m.paymentText).toBe('8000');
+  });
+  it('切り上げ満貫ありでは、4翻30符を出さず満貫が残る', () => {
+    expect(labels(hanTabOptions(4, 'tsumo', false, kiriage))).toEqual(['20符', '25符', '満貫']);
+    expect(labels(hanTabOptions(4, 'ron', false, kiriage))).toEqual(['25符', '満貫']);
+  });
+  it('3翻までのタブには満貫を足さない', () => {
+    for (const han of [1, 2, 3]) {
+      expect(hanTabOptions(han, 'ron', false, noKiriage).every((o) => o.value.kind === 'hanfu')).toBe(true);
+    }
+  });
+  it('跳満〜のタブは跳満から始まり、満貫がない', () => {
+    const opts = hanemanOptions('ron', false, noKiriage);
+    expect(opts).toHaveLength(6);
+    expect(opts[0].value).toEqual({ kind: 'limit', limit: 'haneman' });
+    expect(opts.some((o) => o.value.kind === 'limit' && o.value.limit === 'mangan')).toBe(false);
   });
 });
 
