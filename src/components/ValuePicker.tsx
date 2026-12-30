@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import type { Rules } from '../domain/rules';
 import {
   hanfuOptions,
@@ -78,7 +78,11 @@ export function ValuePicker({
         </div>
       )}
       {/* 三麻の100点棒なしは、1行に1つの縦長の一覧にする */}
-      <div className={simple ? 'value-list' : `value-grid ${mode}`}>
+      {/* 横向きで2列にするときは、左の列を上から下へ、続けて右の列を読む順にする（--rows＝1列の行数） */}
+      <div
+        className={simple ? 'value-list' : `value-grid ${mode}`}
+        style={simple ? ({ '--rows': Math.ceil(options.length / 2) } as CSSProperties) : undefined}
+      >
         {options.map((o) => {
           const main = mode === 'fu' && o.value.kind === 'hanfu' ? `${o.value.fu}符` : mode === 'points' && o.value.kind === 'hanfu' ? o.paymentText : o.label;
           const sub = mode === 'points' && o.value.kind === 'hanfu' ? o.label.split('・')[0] : o.paymentText;
