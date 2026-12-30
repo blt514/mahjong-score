@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activeSeats,
+  advanceSeats,
   computeWaiting,
   nextDealer,
   nextSeating,
@@ -112,6 +113,71 @@ describe('参加者の名前変更・削除の反映', () => {
     const r = removeFrom({ names, waiting: ['E', 'F'] }, 'E');
     expect(r.waiting).toEqual(['F']);
     expect(removeFrom({ names, waiting: [] }, 'C').names).toEqual(['A', 'B', '', 'D']);
+  });
+});
+
+describe('三麻の回り親：全員が1つずつ席を進む', () => {
+  // 席：0=下 1=右 2=上 3=左。第5回：空席は右、東 ひなた＝下、南 たかだ＝上、西 ぬま＝左、休み とくなが
+  const game5: Names = ['ひなた', '', 'たかだ', 'ぬま'];
+  /** 東・南・西の人 */
+  const winds = (n: Names, dealer: number, empty: number) => {
+    const seats = [0, 1, 2, 3].filter((s) => s !== empty);
+    const i = seats.indexOf(dealer);
+    return [0, 1, 2].map((k) => n[seats[(i + k) % 3]]);
+  };
+  it('北家抜けで、入る人が空席の次の席（東・親）に座り、ほかの人は1つずつ進む', () => {
+    const r = advanceSeats({ names: game5, dealerSeat: 0, emptySeat: 1, leavingSeat: 3, entering: 'とくなが' });
+    expect(r.dealerSeat).toBe(2);
+    expect(r.names).toEqual(['たかだ', '', 'とくなが', 'ひなた']);
+    expect(winds(r.names, r.dealerSeat, 1)).toEqual(['とくなが', 'ひなた', 'たかだ']);
+  });
+  it('ラス抜けでは、最下位の人が進むはずだった席に入る人が座る', () => {
+    const r = advanceSeats({ names: game5, dealerSeat: 0, emptySeat: 1, leavingSeat: 2, entering: 'とくなが' });
+    expect(winds(r.names, r.dealerSeat, 1)).toEqual(['ぬま', 'ひなた', 'とくなが']);
+  });
+  it('空席が上・下・左・右のどこでも、起家は空席の次の席になる', () => {
+    for (const empty of [0, 1, 2, 3] as const) {
+      const seats = [0, 1, 2, 3].filter((s) => s !== empty) as (0 | 1 | 2 | 3)[];
+      const n = ['', '', '', ''] as Names;
+      ['東', '南', '西'].forEach((w, i) => (n[seats[i]] = w));
+      const r = advanceSeats({ names: n, dealerSeat: seats[0], emptySeat: empty, leavingSeat: seats[2], entering: '入' });
+      expect(r.dealerSeat).toBe((empty + 1) % 4);
+      expect(winds(r.names, r.dealerSeat, empty)).toEqual(['入', '東', '南']);
+      expect(r.names[empty]).toBe(n[empty]);
+    }
+  });
+  it('北家抜けで4回続けると、全員が1回ずつ休んで同じ風の並びに戻る', () => {
+    let cur = { names: game5, dealerSeat: 0 as 0 | 1 | 2 | 3 };
+    let waiting = ['とくなが'];
+    const seen: string[][] = [];
+    for (let k = 0; k < 4; k++) {
+      const next = nextSeating({ names: cur.names, dealerSeat: cur.dealerSeat, players: 3, emptySeat: 1, rule: 'kitacha', waiting });
+      expect(next.rotated).toBe(true);
+      cur = advanceSeats({ names: cur.names, dealerSeat: cur.dealerSeat, emptySeat: 1, leavingSeat: next.seat!, entering: next.entering! });
+      waiting = next.waiting;
+      expect(cur.dealerSeat).toBe(2);
+      seen.push([...winds(cur.names, cur.dealerSeat, 1), waiting[0]]);
+    }
+    expect(seen).toEqual([
+      ['とくなが', 'ひなた', 'たかだ', 'ぬま'],
+      ['ぬま', 'とくなが', 'ひなた', 'たかだ'],
+      ['たかだ', 'ぬま', 'とくなが', 'ひなた'],
+      ['ひなた', 'たかだ', 'ぬま', 'とくなが'],
+    ]);
+  });
+  it('5人でも、長く休んでいる人から東に入り、5回で元に戻る', () => {
+    let cur = { names: ['ぬま', '', 'ひなた', 'たかだ'] as Names, dealerSeat: 2 as 0 | 1 | 2 | 3 };
+    let waiting = ['とくなが', 'さとう'];
+    const enters: string[] = [];
+    for (let k = 0; k < 5; k++) {
+      const next = nextSeating({ names: cur.names, dealerSeat: cur.dealerSeat, players: 3, emptySeat: 1, rule: 'kitacha', waiting });
+      cur = advanceSeats({ names: cur.names, dealerSeat: cur.dealerSeat, emptySeat: 1, leavingSeat: next.seat!, entering: next.entering! });
+      waiting = next.waiting;
+      enters.push(cur.names[cur.dealerSeat]);
+    }
+    expect(enters).toEqual(['とくなが', 'さとう', 'ぬま', 'たかだ', 'ひなた']);
+    expect(cur.names).toEqual(['ぬま', '', 'ひなた', 'たかだ']);
+    expect(waiting).toEqual(['とくなが', 'さとう']);
   });
 });
 

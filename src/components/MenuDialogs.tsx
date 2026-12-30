@@ -178,7 +178,7 @@ export function ResultDialog({
   nextInfo?: string;
   onNext: () => void;
   /** 回り親で続行の予告（起家・休む人と入る人）。needsSetup なら開始画面で打つ人を選ぶ */
-  rotate: { label: string; summary: string; needsSetup: boolean };
+  rotate: { label: string; confirm: string; needsSetup: boolean };
   onRotate: () => void;
   onUndo: () => void;
   onEdit: () => void;
@@ -211,7 +211,7 @@ export function ResultDialog({
           </button>
           {confirming ? (
             <div className="rotate-confirm" role="group" aria-label="回り親で続行の確認">
-              <p>{rotate.summary} で始めます</p>
+              <p>{rotate.confirm}</p>
               <div className="result-sub-actions two">
                 <button type="button" className="btn" disabled={started} onClick={() => setConfirming(false)}>
                   やめる

@@ -2277,6 +2277,7 @@ h3 {
 }
 .rotate-confirm p {
   margin: 0;
+  white-space: pre-line;
   font-size: 14px;
   font-weight: 700;
 }

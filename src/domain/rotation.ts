@@ -167,6 +167,35 @@ export function removeFrom<T extends { names: Names; waiting?: string[] }>(setup
   };
 }
 
+/**
+ * 三麻の回り親で、休む人と入る人がいるときの次の席。空席を北家とみなし、空席の次の席（下家）から東・南・西とする。
+ * 前の対局の東の人は南へ、南の人は西へ、西の人は東へ進み、休む人が進むはずだった席に入る人が座る。
+ * 前の対局の風は起家の席から数える（起家が参加する席にないときは先頭の席を東とする。nextSeating と同じ）。
+ * 起家は空席の次の席になり、空席は動かない。
+ */
+export function advanceSeats(input: {
+  names: Names;
+  dealerSeat: Seat;
+  emptySeat: Seat;
+  /** 休む人の席（nextSeating が返す seat） */
+  leavingSeat: Seat;
+  entering: string;
+}): { names: Names; dealerSeat: Seat } {
+  const { names, dealerSeat, emptySeat, leavingSeat, entering } = input;
+  const seats = activeSeats(3, emptySeat);
+  const start = Math.max(0, seats.indexOf(dealerSeat));
+  /** 前の対局の東・南・西の席 */
+  const prev = [0, 1, 2].map((i) => seats[(start + i) % 3]);
+  /** 次の対局の東・南・西の席（空席の次から順に） */
+  const next = [1, 2, 3].map((i) => ((emptySeat + i) % 4) as Seat);
+  const result = [...names] as Names;
+  prev.forEach((from, wind) => {
+    const to = next[(wind + 1) % 3];
+    result[to] = from === leavingSeat ? entering : names[from];
+  });
+  return { names: result, dealerSeat: next[0] };
+}
+
 /** 回り親：次の対局の起家（今の起家の下家。三麻は空席を飛ばす） */
 export function nextDealer(dealerSeat: Seat, players: 3 | 4, emptySeat?: Seat): Seat {
   const seats = activeSeats(players, emptySeat);
