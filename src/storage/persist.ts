@@ -1,6 +1,6 @@
 import type { GameEvent, Seat } from '../domain/events';
 import { replay } from '../domain/game';
-import { normalizeRules, validateRules, type Rules } from '../domain/rules';
+import { hasEmptySeat, normalizeRules, validateRules, type Rules } from '../domain/rules';
 import { isValidEventList, isValidSession, MAX_IMPORT_CHARS, MAX_NAME } from './validate';
 import { removeFrom, renameIn, sameName, type RestRule } from '../domain/rotation';
 import { SESSION_SCHEMA_VERSION, type DateDisplay, type Session } from '../domain/session';
@@ -264,8 +264,8 @@ export function loadLastSetup(store: KeyValueStore | null = defaultStore()): Las
   const rules = normalizeRules(s.rules);
   if (validateRules(rules).length > 0) return null;
   const valid = (x: unknown): x is Seat => x === 0 || x === 1 || x === 2 || x === 3;
-  const emptySeat = rules.players === 3 && valid(s.emptySeat) ? s.emptySeat : undefined;
-  if (rules.players === 3 && emptySeat === undefined) return null;
+  const emptySeat = hasEmptySeat(rules) && valid(s.emptySeat) ? s.emptySeat : undefined;
+  if (hasEmptySeat(rules) && emptySeat === undefined) return null;
   let dealerSeat: Seat = valid(s.dealerSeat) ? s.dealerSeat : 0;
   if (dealerSeat === emptySeat) dealerSeat = ((dealerSeat + 1) % 4) as Seat;
   const restRule: RestRule = s.restRule === 'last' || s.restRule === 'manual' ? s.restRule : 'kitacha';

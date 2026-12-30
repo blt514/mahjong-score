@@ -14,13 +14,22 @@ import {
 } from '../domain/rotation';
 import {
   defaultRules,
+  hasEmptySeat,
   HONBA_OPTIONS,
+  honbaOptionsFor,
+  northPays,
   oka,
-  UMA_PRESETS,
+  tableSize,
+  umaPresetsFor,
   validateRules,
-  type PlayerCount,
   type Rules,
 } from '../domain/rules';
+
+/** 開始画面の人数の選び方：4人打ち・三麻（3人と空席）・4人三麻（4人で、毎局北家が休む三麻） */
+type Mode = 4 | 3 | 'four';
+const modeOf = (r: Pick<Rules, 'players' | 'fourPlayerSanma'>): Mode => (r.fourPlayerSanma ? 'four' : r.players);
+const MODE_LABEL: Record<Mode, string> = { 4: '4人打ち', 3: '三麻（3人）', four: '4人三麻' };
+const MODE_SHORT: Record<Mode, string> = { 4: '4人', 3: '三麻', four: '4人三麻' };
 import type { LastSetup } from '../storage/persist';
 import { NewParticipantDialog } from './ParticipantsDialog';
 
@@ -70,7 +79,7 @@ export function SetupScreen({
   const [emptySeat, setEmptySeat] = useState<Seat>(initial?.emptySeat ?? 2);
   const [rules, setRules] = useState<Rules>(initial?.rules ?? defaultRules(4));
   const [restRule, setRestRule] = useState<RestRule>(initial?.restRule ?? 'kitacha');
-  const presets = UMA_PRESETS[rules.players];
+  const presets = umaPresetsFor(rules);
   const matchedPreset = presets.findIndex((p) => p.uma.every((u, i) => u === rules.uma[i]));
   const [umaMode, setUmaMode] = useState<string>(matchedPreset >= 0 ? String(matchedPreset) : CUSTOM);
   const [addingFor, setAddingFor] = useState<Seat | null>(null);
@@ -80,16 +89,22 @@ export function SetupScreen({
   const flashTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(flashTimer.current), []);
 
-  const sanma = rules.players === 3;
-  const noHundred = sanma && rules.noHundred;
+  const mode = modeOf(rules);
+  /** 空席がある（4人三麻でない三麻） */
+  const sanma = hasEmptySeat(rules);
+  /** 三麻の点数で払う（三麻と4人三麻） */
+  const sanmaScore = rules.players === 3;
+  /** 4人三麻で、休みの人もツモで払う */
+  const northPay = northPays(rules);
+  const noHundred = sanmaScore && rules.noHundred;
   const seats = activeSeats(rules.players, sanma ? emptySeat : undefined);
   const errors = validateRules(rules);
   const set = <K extends keyof Rules>(k: K, v: Rules[K]) => setRules({ ...rules, [k]: v });
   const num = (v: string) => (v === '' ? NaN : Number(v));
-  const honbaOptions = HONBA_OPTIONS[rules.players];
+  const honbaOptions = honbaOptionsFor(rules);
   const honbaIndex = honbaOptions.findIndex((o) => o.ron === rules.honbaRon && o.tsumoEach === rules.honbaTsumoEach);
-  const showRest = participants.length > rules.players;
-  const noRotation = restRule !== 'manual' && (participants.length <= rules.players || seats.some((s) => !names[s].trim()));
+  const showRest = participants.length > tableSize(rules);
+  const noRotation = restRule !== 'manual' && (participants.length <= tableSize(rules) || seats.some((s) => !names[s].trim()));
 
   /** 起家を東として、参加する席の自風 */
   const windOf = (seat: Seat) => {
@@ -104,13 +119,19 @@ export function SetupScreen({
     flashTimer.current = window.setTimeout(() => setFlashSeats([]), 1200);
   };
 
-  const switchPlayers = (players: PlayerCount) => {
-    if (players === rules.players) return;
-    const next = defaultRules(players);
+  const switchMode = (m: Mode) => {
+    if (m === mode) return;
+    const next = defaultRules(m === 4 ? 4 : 3, m === 'four');
     setRules({ ...next, length: rules.length, kiriageMangan: rules.kiriageMangan, tobi: rules.tobi, extension: rules.extension });
-    const idx = UMA_PRESETS[players].findIndex((p) => p.uma.every((u, i) => u === next.uma[i]));
+    const idx = umaPresetsFor(next).findIndex((p) => p.uma.every((u, i) => u === next.uma[i]));
     setUmaMode(String(idx));
-    if (players === 3 && dealerSeat === emptySeat) setDealerSeat(((emptySeat + 1) % 4) as Seat);
+    if (m === 3 && dealerSeat === emptySeat) setDealerSeat(((emptySeat + 1) % 4) as Seat);
+  };
+
+  /** 4人三麻の休みの人の払い。払うときは4人打ちと同じ払い方・本場になり、100点棒なしは使えない */
+  const setNorthPays = (pays: boolean) => {
+    const honba = pays ? HONBA_OPTIONS[4][0] : HONBA_OPTIONS[3][0];
+    setRules({ ...rules, northPaysTsumo: pays, noHundred: false, sanmaTsumo: pays ? 'loss' : rules.sanmaTsumo, honbaRon: honba.ron, honbaTsumoEach: honba.tsumoEach });
   };
 
   const chooseEmpty = (seat: Seat) => {
@@ -161,19 +182,20 @@ export function SetupScreen({
 
   const umaLabel = matchedPreset >= 0 ? presets[matchedPreset].label : rules.uma.map(formatSigned).join('/');
   const summary = [
-    sanma ? '三麻' : '4人',
+    MODE_SHORT[mode],
     rules.length === 'tonpu' ? '東風' : '半荘',
     `${rules.startingPoints}点持ち${rules.returnPoints}返し`,
     `ウマ${umaLabel}`,
-    ...(sanma && rules.noHundred ? ['100点棒なし'] : []),
+    ...(noHundred ? ['100点棒なし'] : []),
+    ...(northPay ? ['休みの人もツモで払う'] : []),
     ...(showRest ? [REST_RULE_LABEL[restRule]] : []),
   ].join('・');
 
   const lastSummary = (s: LastSetup) => {
     const shown = s.names
-      .map((n, i) => (s.rules.players === 3 && i === s.emptySeat ? null : n.trim() || POS_LABEL[i]))
+      .map((n, i) => (hasEmptySeat(s.rules) && i === s.emptySeat ? null : n.trim() || POS_LABEL[i]))
       .filter((n) => n !== null);
-    return `${s.rules.players === 3 ? '三麻' : '4人'}／${shown.join('・')}／${s.rules.length === 'tonpu' ? '東風' : '半荘'}`;
+    return `${MODE_SHORT[modeOf(s.rules)]}／${shown.join('・')}／${s.rules.length === 'tonpu' ? '東風' : '半荘'}`;
   };
 
   const randomResult = seats
@@ -213,20 +235,21 @@ export function SetupScreen({
       )}
 
       <section className="setup-section">
-        <div className="mode-toggle" role="group" aria-label="人数">
-          {([4, 3] as PlayerCount[]).map((p) => (
+        <div className="mode-toggle three" role="group" aria-label="人数">
+          {([4, 3, 'four'] as Mode[]).map((m) => (
             <button
-              key={p}
+              key={m}
               type="button"
-              className={`btn ${rules.players === p ? 'primary' : ''}`}
-              aria-pressed={rules.players === p}
-              onClick={() => switchPlayers(p)}
+              className={`btn ${mode === m ? 'primary' : ''}`}
+              aria-pressed={mode === m}
+              onClick={() => switchMode(m)}
             >
-              {rules.players === p && '✓ '}
-              {p === 4 ? '4人打ち' : '三麻（3人）'}
+              {mode === m && '✓ '}
+              {MODE_LABEL[m]}
             </button>
           ))}
         </div>
+        {mode === 'four' && <p className="hint">4人で打ち、毎局、親の上家（北家）が休んで3人で打ちます。親は4人を順に回ります。</p>}
       </section>
 
       <section className="setup-section">
@@ -252,6 +275,7 @@ export function SetupScreen({
                 <div className="setup-seat-head">
                   <span className="setup-pos">
                     {POS_LABEL[i]}の席{isEmpty ? '（空席）' : windOf(seat) && `・${windOf(seat)}`}
+                    {mode === 'four' && windOf(seat) === '北' && '（休み）'}
                     {flashSeats.includes(seat) && <span className="flash-mark"> ↻</span>}
                   </span>
                   {!isEmpty && (
@@ -422,7 +446,23 @@ export function SetupScreen({
               {noRotation && '（参加者が打つ人数以下、または名前なしの席があるときは入れ替えません）'}
             </p>
           )}
-          {sanma && (
+          {rules.fourPlayerSanma && (
+            <label>
+              <span>休みの人の払い</span>
+              <select value={northPay ? 'pay' : 'none'} onChange={(e) => setNorthPays(e.target.value === 'pay')}>
+                <option value="none">払わない（点数は動かない）</option>
+                <option value="pay">ツモのときは子として払う</option>
+              </select>
+            </label>
+          )}
+          {rules.fourPlayerSanma && (
+            <p className="hint">
+              {northPay
+                ? 'ツモは4人打ちと同じ払い方（本場も）で、休みの人も子として払います。0点を下回れば飛びになります。'
+                : '休みの人の点数は動きません。'}
+            </p>
+          )}
+          {sanmaScore && !northPay && (
             <label className="check">
               <input
                 type="checkbox"
@@ -460,7 +500,7 @@ export function SetupScreen({
               </select>
             </label>
           )}
-          {sanma && !noHundred && (
+          {sanmaScore && !noHundred && !northPay && (
             <label>
               <span>ツモの支払い</span>
               <select value={rules.sanmaTsumo} onChange={(e) => set('sanmaTsumo', e.target.value as Rules['sanmaTsumo'])}>
@@ -501,7 +541,7 @@ export function SetupScreen({
             最終局が終わった時点で全員が{rules.extensionTarget}点未満なら延長し、誰かが届いた局の終わりで終了します。
           </p>
         )}
-        {sanma && <p className="hint">三麻のノーテン罰符は合計2000点です。北抜きドラは和了のときの翻数に含めて入力してください。</p>}
+        {sanmaScore && <p className="hint">三麻のノーテン罰符は合計2000点です（4人三麻は打つ3人で）。北抜きドラは和了のときの翻数に含めて入力してください。</p>}
       </details>
 
       <div className="setup-footer">

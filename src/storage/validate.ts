@@ -4,7 +4,7 @@
  */
 import type { GameEvent, Seat } from '../domain/events';
 import { FU_LIST, type LimitName } from '../domain/score';
-import { defaultRules, lastRoundIndex, normalizeRules, validateRules, type Rules } from '../domain/rules';
+import { defaultRules, hasEmptySeat, lastRoundIndex, tableSize, normalizeRules, validateRules, type Rules } from '../domain/rules';
 import type { Session } from '../domain/session';
 
 /** 貼り付けで読み込めるデータの大きさの上限（文字数） */
@@ -32,7 +32,7 @@ const isSeat = (x: unknown): x is Seat => isInt(x, 0, 3);
 function isValidRules(raw: unknown): boolean {
   if (!isObj(raw)) return false;
   if (raw.players !== 3 && raw.players !== 4) return false;
-  const base = defaultRules(raw.players);
+  const base = defaultRules(raw.players, raw.fourPlayerSanma === true);
   for (const k of Object.keys(base) as (keyof Rules)[]) {
     const v = raw[k];
     if (v === undefined) continue; // 古い版のデータは足りない項目を初期値で補う
@@ -119,13 +119,14 @@ export function isValidEventList(events: unknown): events is GameEvent[] {
   const first = events[0];
   if (!isValidEvent(first) || first.type !== 'start') return false;
   const rules = normalizeRules(first.rules);
+  const empty = hasEmptySeat(rules);
   const start = {
     players: rules.players,
-    emptySeat: rules.players === 3 ? first.emptySeat : undefined,
+    emptySeat: empty ? first.emptySeat : undefined,
     // 延長戦を入れても届かない局までは許す
-    maxRound: lastRoundIndex(rules) + rules.players * 2,
+    maxRound: lastRoundIndex(rules) + tableSize(rules) * 2,
   };
-  if (rules.players === 3 && first.emptySeat === undefined) return false;
+  if (empty && first.emptySeat === undefined) return false;
   return events.slice(1).every((e) => isValidEvent(e, start) && e.type !== 'start');
 }
 
@@ -149,6 +150,7 @@ export function isValidSession(x: unknown, schemaVersion: number): x is Session 
       isStr(g.id, 200, false) &&
       isFiniteNum(g.endedAt, 0, 8.64e15) &&
       (g.players === 3 || g.players === 4) &&
+      (g.fourPlayerSanma === undefined || g.fourPlayerSanma === true) &&
       (g.length === 'tonpu' || g.length === 'hanchan') &&
       typeof g.partial === 'boolean' &&
       Array.isArray(g.results) &&

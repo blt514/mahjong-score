@@ -37,6 +37,8 @@ export interface GameRecord {
   id: string;
   endedAt: number;
   players: 3 | 4;
+  /** 4人三麻の対局か（前の版の記録にはない） */
+  fourPlayerSanma?: boolean;
   length: GameLength;
   /** 途中で終えた対局か */
   partial: boolean;
@@ -119,6 +121,7 @@ export function makeGameRecord(events: readonly GameEvent[], now: number, partia
     id: events[0].id,
     endedAt: now,
     players: state.rules.players,
+    ...(state.rules.fourPlayerSanma ? { fourPlayerSanma: true } : {}),
     length: state.rules.length,
     partial,
     results: state.seats.map((seat) => ({

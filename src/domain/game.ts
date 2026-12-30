@@ -1,6 +1,6 @@
 import type { DrawEvent, GameEvent, GameStartedEvent, ManualEditEvent, NewEvent, Seat, WinEntry, WinEvent } from './events';
 import { SEATS } from './events';
-import { lastRoundIndex, normalizeRules, notenPenalty, RIICHI_STICK, type Rules } from './rules';
+import { hasEmptySeat, lastRoundIndex, normalizeRules, northPays, notenPenalty, paymentRules, RIICHI_STICK, type Rules } from './rules';
 import { handValueLabel, payment, paymentLabel } from './score';
 
 export type Scores = [number, number, number, number];
@@ -68,6 +68,29 @@ export function isActive(s: Pick<GameState, 'seats'>, seat: Seat): boolean {
   return s.seats.includes(seat);
 }
 
+/** 4人三麻で、この局を休んでいる席（親の上家＝北家）。4人三麻でなければ undefined */
+export function sittingOutSeat(s: Pick<GameState, 'rules' | 'startDealer' | 'roundIndex' | 'seats'>): Seat | undefined {
+  if (!s.rules.fourPlayerSanma || s.seats.length !== 4) return undefined;
+  const d = s.seats.indexOf(dealerSeat(s));
+  return s.seats[(d + 3) % 4];
+}
+
+/** この局を休んでいるか（4人三麻の北家） */
+export function isSittingOut(s: Pick<GameState, 'rules' | 'startDealer' | 'roundIndex' | 'seats'>, seat: Seat): boolean {
+  return sittingOutSeat(s) === seat;
+}
+
+/** この局で打つ席（手番の順）。4人三麻では休みの人を除いた3席 */
+export function handSeats(s: Pick<GameState, 'rules' | 'startDealer' | 'roundIndex' | 'seats'>): Seat[] {
+  const out = sittingOutSeat(s);
+  return out === undefined ? s.seats : s.seats.filter((x) => x !== out);
+}
+
+/** この局で打っているか（参加していて、休みでない） */
+export function inHand(s: Pick<GameState, 'rules' | 'startDealer' | 'roundIndex' | 'seats'>, seat: Seat): boolean {
+  return handSeats(s).includes(seat);
+}
+
 /** 他家との点数差（自分 − 相手）。相手が空席なら null */
 export interface PointDiffs {
   kami: number | null;
@@ -100,7 +123,7 @@ export function diffSlots(seat: Seat): { kami: Direction; toimen: Direction; shi
 
 export function initialState(e: GameStartedEvent): GameState {
   const rules = normalizeRules(e.rules);
-  const empty = rules.players === 3 ? e.emptySeat : undefined;
+  const empty = hasEmptySeat(rules) ? e.emptySeat : undefined;
   const seats = SEATS.filter((s) => s !== empty);
   const startDealer = seats.includes(e.dealerSeat) ? e.dealerSeat : seats[0];
   const p = rules.startingPoints;
@@ -130,7 +153,7 @@ export function ranking(s: GameState, scores: Scores = s.scores): Seat[] {
 }
 
 export function canRiichi(s: GameState, seat: Seat): boolean {
-  if (s.ended || !isActive(s, seat) || s.riichi[seat]) return false;
+  if (s.ended || !inHand(s, seat) || s.riichi[seat]) return false;
   if (s.rules.tobi && s.scores[seat] < RIICHI_STICK) return false;
   return true;
 }
@@ -193,19 +216,23 @@ export function orderWinners<T extends { seat: Seat }>(winners: T[], loser: Seat
 
 function applyWin(s: GameState, e: WinEvent): GameState {
   if (e.winners.length === 0) return s;
-  if (e.winType === 'ron' && (e.loser === undefined || !isActive(s, e.loser))) return s;
+  if (e.winType === 'ron' && (e.loser === undefined || !inHand(s, e.loser))) return s;
   const dealer = dealerSeat(s);
+  const hand = handSeats(s);
   const winners = orderWinners(
-    e.winners.filter((w) => w.seat !== e.loser && isActive(s, w.seat)),
+    e.winners.filter((w) => w.seat !== e.loser && hand.includes(w.seat)),
     e.winType === 'ron' ? e.loser : undefined,
-    s.seats,
+    hand,
   );
+  // ツモで払う人：この局で打つ人。4人三麻で休みの人も払う決まりなら、休みの人も子として払う
+  const payers = northPays(s.rules) ? s.seats : hand;
+  const pay = paymentRules(s.rules);
   if (winners.length === 0) return s;
   const deltas = zero();
 
   winners.forEach((w, i) => {
     const isDealer = w.seat === dealer;
-    const p = payment(w.value, e.winType, isDealer, s.rules);
+    const p = payment(w.value, e.winType, isDealer, pay);
     const first = i === 0;
     if (p.type === 'ron') {
       const loser = e.loser as Seat;
@@ -214,7 +241,7 @@ function applyWin(s: GameState, e: WinEvent): GameState {
       deltas[w.seat] += amount;
     } else {
       const honbaEach = s.rules.honbaTsumoEach * s.honba;
-      for (const seat of s.seats) {
+      for (const seat of payers) {
         if (seat === w.seat) continue;
         const base = p.type === 'tsumoDealer' ? p.each : seat === dealer ? p.fromDealer : p.fromNonDealer;
         deltas[seat] -= base + honbaEach;
@@ -231,13 +258,14 @@ function applyWin(s: GameState, e: WinEvent): GameState {
 }
 
 function applyDraw(s: GameState, e: DrawEvent): GameState {
-  const tenpai = new Set(e.tenpai.filter((x) => isActive(s, x)));
+  const hand = handSeats(s);
+  const tenpai = new Set(e.tenpai.filter((x) => hand.includes(x)));
   const n = tenpai.size;
-  const total = s.seats.length;
+  const total = hand.length;
   const penalty = notenPenalty(s.rules);
   const deltas = zero();
   if (n > 0 && n < total) {
-    for (const seat of s.seats) {
+    for (const seat of hand) {
       deltas[seat] = tenpai.has(seat) ? penalty / n : -penalty / (total - n);
     }
   }
@@ -424,7 +452,7 @@ export function describeEvent(before: GameState, e: GameEvent): string {
     case 'win': {
       const dealer = dealerSeat(before);
       const hand = (w: WinEntry) =>
-        `${handValueLabel(w.value, before.rules)} ${paymentLabel(payment(w.value, e.winType, w.seat === dealer, before.rules))}`;
+        `${handValueLabel(w.value, before.rules)} ${paymentLabel(payment(w.value, e.winType, w.seat === dealer, paymentRules(before.rules)))}`;
       const from = e.winType === 'ron' && e.loser !== undefined ? `${name(e.loser)}から` : '';
       if (e.winners.length > 1) {
         const title = `${from} ${e.winners.length === 2 ? 'ダブロン' : 'トリロン'}`.trim();

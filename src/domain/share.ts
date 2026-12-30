@@ -1,7 +1,7 @@
 import type { Seat } from './events';
 import type { GameState } from './game';
 import { activeSeats } from './rotation';
-import { defaultRules } from './rules';
+import { defaultRules, tableSize } from './rules';
 
 /**
  * 参加者のスマホに見せる、今の対局の状況（Firebase の部屋に置く中身）。
@@ -66,7 +66,8 @@ export function shareView(state: GameState, lastEventText: string, eventCount: n
   }
   return {
     v: SHARE_VERSION,
-    players: state.rules.players,
+    // 4人三麻は4人の卓として送る（局数・順位・ウマは4人分。古い版の観戦画面でも4人の表で見られる）
+    players: tableSize(state.rules),
     roundIndex: clamp(state.roundIndex, 0, SHARE_LIMITS.round),
     startDealer: state.startDealer,
     gameNo: clamp(gameNo, 1, SHARE_LIMITS.count),

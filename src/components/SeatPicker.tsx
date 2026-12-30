@@ -1,5 +1,5 @@
 import type { Seat } from '../domain/events';
-import { isActive, seatName, seatWind, type GameState } from '../domain/game';
+import { isActive, isSittingOut, seatName, seatWind, type GameState } from '../domain/game';
 
 /**
  * 卓の配置を縮小した図。見ている人（perspective）の席を下にして、
@@ -30,7 +30,9 @@ export function SeatPicker({
       {positions.map((pos, k) => {
         const seat = ((perspective + k) % 4) as Seat;
         const empty = !isActive(state, seat);
-        const isDisabled = empty || disabled.includes(seat);
+        // 4人三麻で、この局を休んでいる人は選べない
+        const out = !empty && isSittingOut(state, seat);
+        const isDisabled = empty || out || disabled.includes(seat);
         const isSelected = selected.includes(seat);
         return (
           <button
@@ -45,7 +47,7 @@ export function SeatPicker({
               <span className="picker-name">空席</span>
             ) : (
               <>
-                <span className="picker-wind">{seatWind(state, seat)}</span>
+                <span className="picker-wind">{out ? '休み' : seatWind(state, seat)}</span>
                 <span className="picker-name">{showSelf && k === 0 ? `${seatName(state, seat)}（自分）` : seatName(state, seat)}</span>
               </>
             )}

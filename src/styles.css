@@ -1370,10 +1370,30 @@ h3 {
   font-size: 5vmin;
   color: var(--text-dim);
 }
+/* 4人三麻で、この局を休んでいる人。押せず、薄く出す */
+.seat.sitting-out {
+  cursor: default;
+  border-style: dashed;
+  opacity: 0.55;
+}
+.wind.out {
+  font-size: min(4.5vmin, 16cqh);
+  border: 1px solid var(--text-dim);
+  border-radius: 6px;
+  padding: 0.3vmin 1vmin;
+  color: var(--text-dim);
+}
 .mode-toggle {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+}
+.mode-toggle.three {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.mode-toggle.three .btn {
+  padding-inline: 4px;
+  white-space: nowrap;
 }
 .uma-inputs {
   display: flex;

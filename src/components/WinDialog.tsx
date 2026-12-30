@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { makeEvent, type NewEvent, type Seat } from '../domain/events';
-import { applyEvent, dealerSeat, orderWinners, seatName, type GameState } from '../domain/game';
+import { applyEvent, dealerSeat, handSeats, orderWinners, seatName, type GameState } from '../domain/game';
+import { paymentRules } from '../domain/rules';
 import { handValueLabel, payment, paymentLabel, type HandValue, type WinType } from '../domain/score';
 import type { InputMode } from '../storage/persist';
 import { DeltaPreview } from './DeltaPreview';
@@ -47,9 +48,9 @@ export function WinDialog({
     if (winType === 'ron' && loser === null) return null;
     const winners = entries.map((e) => ({ seat: e.seat, value: e.value as HandValue }));
     return winType === 'ron'
-      ? { type: 'win', winType, loser: loser as Seat, winners: orderWinners(winners, loser as Seat, state.seats) }
+      ? { type: 'win', winType, loser: loser as Seat, winners: orderWinners(winners, loser as Seat, handSeats(state)) }
       : { type: 'win', winType, winners };
-  }, [entries, loser, winType, state.seats]);
+  }, [entries, loser, winType, state]);
 
   const preview = useMemo(() => (newEvent ? applyEvent(state, makeEvent(newEvent)) : null), [newEvent, state]);
 
@@ -126,7 +127,7 @@ export function WinDialog({
         <ValuePicker
           winType={winType}
           isDealer={entry.seat === dealer}
-          rules={state.rules}
+          rules={paymentRules(state.rules)}
           inputMode={inputMode}
           onPick={(v) => {
             setEntries(entries.map((e, i) => (i === step.index ? { ...e, value: v } : e)));
@@ -166,7 +167,7 @@ export function WinDialog({
         <div className="chips">
           {ordered.map((e) => {
             const index = entries.indexOf(e);
-            const p = e.value ? paymentLabel(payment(e.value, winType, e.seat === dealer, state.rules)) : '未入力';
+            const p = e.value ? paymentLabel(payment(e.value, winType, e.seat === dealer, paymentRules(state.rules))) : '未入力';
             return (
               <div key={e.seat} className="chip">
                 <button type="button" className="chip-main" onClick={() => setStep({ kind: 'value', index })}>
@@ -190,7 +191,7 @@ export function WinDialog({
           })}
         </div>
         {winType === 'ron' && loser !== null && <p className="hint">{name(loser)}から</p>}
-        {winType === 'ron' && entries.length < state.seats.length - 1 && (
+        {winType === 'ron' && entries.length < handSeats(state).length - 1 && (
           <button type="button" className="btn wide" onClick={() => setStep({ kind: 'addWinner' })}>
             ＋ 他にもロンした人を追加（ダブロン）
           </button>

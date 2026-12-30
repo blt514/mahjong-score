@@ -1,5 +1,5 @@
 import type { Seat as SeatNo } from '../domain/events';
-import { dealerSeat, diffSlots, finalResult, formatPoints, isActive, pointDiffs, seatName, seatWind, type Direction, type GameState } from '../domain/game';
+import { dealerSeat, diffSlots, finalResult, formatPoints, isActive, isSittingOut, pointDiffs, seatName, seatWind, type Direction, type GameState } from '../domain/game';
 import { useLongPress } from '../hooks/useLongPress';
 import { formatDelta } from './DeltaPreview';
 import { Rotated, seatRotation } from './Rotated';
@@ -56,11 +56,13 @@ export function Seat({
   }
 
   const isDealer = !state.ended && dealerSeat(state) === seat;
+  // 4人三麻で、この局を休んでいる人。自風（北）の代わりに「休」と出す（北抜きと見間違えないように）
+  const out = !state.ended && isSittingOut(state, seat);
   const delta = state.lastDeltas?.[seat] ?? 0;
   const result = state.ended ? finalResult(state) : null;
   const rank = result ? result.order.indexOf(seat) + 1 : null;
   const score = result ? result.scores[seat] : state.scores[seat];
-  const showHint = hint && !readOnly && !result;
+  const showHint = hint && !readOnly && !result && !out;
   const diffs = showDiffs && !result && !showHint ? pointDiffs(state, seat) : null;
   /** 下の席の人（自分）から見た、この席の人との差。プラスなら自分が上 */
   const mine = big && diffs && seat !== 0 && isActive(state, 0) ? state.scores[0] - state.scores[seat] : null;
@@ -77,13 +79,13 @@ export function Seat({
         .join('')
     : '';
 
-  const seatClass = `seat ${isDealer ? 'dealer' : ''} ${state.riichi[seat] ? 'in-riichi' : ''} ${press.phase !== 'idle' ? `press-${press.phase}` : ''}`;
-  const seatLabel = `${seatWind(state, seat)}家${isDealer ? '（親）' : ''} ${seatName(state, seat)} ${score}点${
+  const seatClass = `seat ${out ? 'sitting-out' : ''} ${isDealer ? 'dealer' : ''} ${state.riichi[seat] ? 'in-riichi' : ''} ${press.phase !== 'idle' ? `press-${press.phase}` : ''}`;
+  const seatLabel = `${out ? 'この局は休み' : `${seatWind(state, seat)}家`}${isDealer ? '（親）' : ''} ${seatName(state, seat)} ${score}点${
     result ? ` ${rank}位 ${formatPoints(result.points[seat])}` : ''
   }${state.riichi[seat] ? ' リーチ中' : ''}${big ? mineLabel : allLabel}${showHint ? ' 押すと和了・リーチ' : ''}`;
   const head = (
     <span className="seat-head">
-      <span className="wind">{seatWind(state, seat)}</span>
+      <span className={out ? 'wind out' : 'wind'}>{out ? '休' : seatWind(state, seat)}</span>
       {isDealer && <span className="dealer-badge">親</span>}
       <span className="seat-name">{state.names[seat].trim()}</span>
       {rank !== null && <span className="rank-badge">{rank}位</span>}
@@ -226,7 +228,7 @@ export function Seat({
             {inner}
           </div>
         ) : (
-          <button type="button" className={shapeClass} onClick={onTap} aria-label={seatLabel} {...press.handlers}>
+          <button type="button" className={shapeClass} onClick={out ? undefined : onTap} aria-label={seatLabel} {...(out ? {} : press.handlers)}>
             {inner}
             {/* 長押しの間、区画の枠に沿って線が満ちていく */}
             {press.phase !== 'idle' && (

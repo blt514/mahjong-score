@@ -145,7 +145,7 @@ export function SessionSummary({
                       {openGame === gi && (
                         <tr className="detail-row">
                           <td colSpan={cols.length + 1}>
-                            第{gi + 1}回（{g.length === 'tonpu' ? '東風' : '半荘'}・{g.players === 3 ? '三麻' : '4人'}
+                            第{gi + 1}回（{g.length === 'tonpu' ? '東風' : '半荘'}・{g.fourPlayerSanma ? '4人三麻' : g.players === 3 ? '三麻' : '4人'}
                             {g.partial ? '・途中終了' : ''}）：
                             {[...g.results]
                               .sort((a, b) => a.rank - b.rank)
