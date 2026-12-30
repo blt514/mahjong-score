@@ -1,5 +1,5 @@
 import { SEATS, type Seat } from '../domain/events';
-import { seatName, type GameState, type Scores } from '../domain/game';
+import { isSittingOut, seatName, type GameState, type Scores } from '../domain/game';
 
 export const formatDelta = (d: number) => (d > 0 ? `+${d}` : d < 0 ? `−${-d}` : '±0');
 
@@ -12,7 +12,11 @@ export function DeltaPreview({ state, after, perspective }: { state: GameState; 
       <tbody>
         {order.map((seat) => (
           <tr key={seat}>
-            <th>{seatName(state, seat)}</th>
+            <th>
+              {seatName(state, seat)}
+              {/* 4人三麻で、この局を休んでいる人 */}
+              {isSittingOut(state, seat) && <span className="out-mark">休</span>}
+            </th>
             <td className={deltas[seat] > 0 ? 'plus' : deltas[seat] < 0 ? 'minus' : ''}>{formatDelta(deltas[seat])}</td>
             <td className="after">→ {after.scores[seat]}</td>
           </tr>

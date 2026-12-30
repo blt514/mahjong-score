@@ -1,5 +1,5 @@
 import type { GameEvent, Seat } from './events';
-import { applyEvent, finalResult, formatPoints, initialState, type GameState } from './game';
+import { applyEvent, finalResult, formatPoints, handSeats, initialState, type GameState } from './game';
 import { normalizeName } from './rotation';
 import type { GameLength } from './rules';
 
@@ -67,10 +67,10 @@ export function displayName(name: string, seat: Seat): string {
   return name.trim() || `名前なし（${POS_LABEL[seat]}の席）`;
 }
 
-/** 対局のイベントから、終局した状態と、人ごとの局数・和了・放銃を数える */
+/** 対局のイベントから、終局した状態と、人ごとの局数・和了・放銃を数える。局数は、その局で打った人だけ数える（4人三麻の休みは数えない） */
 export function countStats(events: readonly GameEvent[]): {
   state: GameState;
-  hands: number;
+  hands: number[];
   wins: number[];
   dealIns: number[];
   riichis: number[];
@@ -80,7 +80,7 @@ export function countStats(events: readonly GameEvent[]): {
   const [first, ...rest] = events;
   if (!first || first.type !== 'start') return null;
   let state = initialState(first);
-  let hands = 0;
+  const hands = [0, 0, 0, 0];
   const wins = [0, 0, 0, 0];
   const dealIns = [0, 0, 0, 0];
   const riichis = [0, 0, 0, 0];
@@ -92,8 +92,9 @@ export function countStats(events: readonly GameEvent[]): {
     const applied = next !== state;
     // 局が終わったときに立直していた人（受け付ける前の状態で見る）
     const inRiichi = state.seats.filter((s) => state.riichi[s]);
+    const played = handSeats(state);
     if (applied && e.type === 'win') {
-      hands += 1;
+      played.forEach((s) => (hands[s] += 1));
       const winners = new Set(e.winners.map((w) => w.seat).filter((s) => s !== e.loser));
       winners.forEach((s) => (wins[s] += 1));
       if (e.winType === 'ron' && e.loser !== undefined) dealIns[e.loser] += 1;
@@ -103,7 +104,7 @@ export function countStats(events: readonly GameEvent[]): {
         if (e.winType === 'ron' && e.loser === s) riichiDealIns[s] += 1;
       }
     } else if (applied && e.type === 'draw') {
-      hands += 1;
+      played.forEach((s) => (hands[s] += 1));
       for (const s of inRiichi) riichis[s] += 1;
     }
     state = next;
@@ -131,7 +132,7 @@ export function makeGameRecord(events: readonly GameEvent[], now: number, partia
       rank: fr.order.indexOf(seat) + 1,
       raw: fr.scores[seat],
       points: fr.points[seat],
-      hands,
+      hands: hands[seat],
       wins: wins[seat],
       dealIns: dealIns[seat],
       riichis: riichis[seat],

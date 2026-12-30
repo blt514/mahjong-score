@@ -1,10 +1,10 @@
 import { useState, type CSSProperties } from 'react';
 import type { Rules } from '../domain/rules';
 import {
-  hanemanOptions,
   hanTabOptions,
   HAN_TABS,
   isNoHundred,
+  limitOptions,
   limitTier,
   noHundredOptions,
   pointOptions,
@@ -50,14 +50,15 @@ export function ValuePicker({
     options = pointOptions(winType, isDealer, rules);
     mode = 'points';
   } else if (tab === 'limit') {
-    options = hanemanOptions(winType, isDealer, rules);
+    // 満貫は4翻のタブの最後にもあるが、5翻などで探す人のため、こちらの先頭にも置く
+    options = limitOptions(winType, isDealer, rules);
     mode = 'limit';
   } else {
     options = hanTabOptions(tab, winType, isDealer, rules);
     mode = 'fu';
   }
 
-  const tabLabel = (t: Tab) => (t === 'points' ? '点数' : t === 'limit' ? '跳満〜' : `${t}翻`);
+  const tabLabel = (t: Tab) => (t === 'points' ? '点数' : t === 'limit' ? '満貫〜' : `${t}翻`);
 
   return (
     <div className="value-picker">

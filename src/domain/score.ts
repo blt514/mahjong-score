@@ -238,11 +238,6 @@ export function hanTabOptions(han: number, winType: WinType, isDealer: boolean, 
   return han === 4 ? [...list, limitOptions(winType, isDealer, rules)[0]] : list;
 }
 
-/** 「跳満〜」のタブのボタン。満貫は4翻のタブにあるので出さない */
-export function hanemanOptions(winType: WinType, isDealer: boolean, rules: PaymentRules): ValueOption[] {
-  return limitOptions(winType, isDealer, rules).filter((o) => !(o.value.kind === 'limit' && o.value.limit === 'mangan'));
-}
-
 /**
  * 点数で選ぶときのボタン。同じ支払いになる組み合わせは1つにまとめ、安い順に並べる。
  * label には、その支払いになる代表的な翻符を入れる。

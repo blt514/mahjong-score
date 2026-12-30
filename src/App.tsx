@@ -21,7 +21,7 @@ import { WinDialog } from './components/WinDialog';
 import { makeEvent, SEATS, type GameEvent, type NewEvent, type Seat as SeatNo } from './domain/events';
 import { canRiichi, describeEvent, finalResult, replay, type GameState } from './domain/game';
 import { activeSeats, advanceSeats, computeWaiting, nextDealer, nextSeating, REST_RULE_LABEL, sameName, type Names } from './domain/rotation';
-import { LATEST_NO_HUNDRED_TABLE } from './domain/rules';
+import { LATEST_NO_HUNDRED_TABLE, tableSize } from './domain/rules';
 import {
   gameNumber,
   makeGameRecord,
@@ -98,7 +98,8 @@ function planNext(state: GameState, last: LastSetup | null, participants: string
   const next = nextSeating({
     names: state.names as Names,
     dealerSeat: state.startDealer,
-    players: state.rules.players,
+    // 卓の人数（4人三麻は空席がないので4）
+    players: tableSize(state.rules),
     emptySeat,
     rule: restRule,
     waiting: computeWaiting(
@@ -144,20 +145,20 @@ function planRotate(state: GameState, last: LastSetup | null, participants: stri
           entering: next.entering!,
         }),
       }
-    : { ...setup, dealerSeat: nextDealer(state.startDealer, state.rules.players, setup.emptySeat) };
+    : { ...setup, dealerSeat: nextDealer(state.startDealer, tableSize(state.rules), setup.emptySeat) };
   const dealer = rotated.dealerSeat;
   const needsSetup = next.reason === 'manual' && next.waiting.length > 0;
   const who = (seat: SeatNo) => (rotated.names[seat].trim() ? `${rotated.names[seat].trim()}さん` : `${['下', '右', '上', '左'][seat]}の席の人`);
   const dealerLabel = `起家 ${who(dealer)}`;
   // 下の席は、このスマホの前の席。対局ごとに座る人が変わるので、始める前に見せる（横向きのときだけ）
-  const bottomSeated = landscape && activeSeats(state.rules.players, rotated.emptySeat).includes(0);
+  const bottomSeated = landscape && activeSeats(tableSize(state.rules), rotated.emptySeat).includes(0);
   let confirm: string;
   if (advance) {
     const enteringIsDealer = sameName(rotated.names[dealer], next.entering!);
     const first = enteringIsDealer
       ? `${next.leaving}さんが休み、${next.entering}さんが入って親になります`
       : `${next.leaving}さんが休み、${next.entering}さんが入ります（親 ${who(dealer)}）`;
-    confirm = bottomSeated ? `${first}\n下の席（スマホの前）は ${who(0)} です` : first;
+    confirm = bottomSeated ? `${first}\n下の席（スマホの前）は${who(0)}です` : first;
   } else {
     const parts = [dealerLabel];
     if (next.rotated) parts.push(`休み ${next.leaving}さん・入る ${next.entering}さん`);
@@ -348,7 +349,6 @@ export default function App() {
     openSetup({ initial: setup, showLastButton: false, band });
   };
   /** 回り親で続行：起家を回し（三麻で休む人がいるときは全員が1つずつ席を進め）、同じルールですぐ次の半荘を始める */
-  /** 回り親で続行：起家を下家に回し、同じルールですぐ次の半荘を始める */
   const rotateGame = () => {
     if (!state) return;
     const plan = planRotate(state, lastSetup, participants, landscapeLayout);

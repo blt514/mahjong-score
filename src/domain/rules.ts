@@ -216,7 +216,15 @@ export function normalizeRules(raw: unknown): Rules {
   if (r.sanmaTsumo !== 'loss' && r.sanmaTsumo !== 'split') merged.sanmaTsumo = 'loss';
   // 休みの人も払う4人三麻は4人打ちと同じ払い方なので、100点棒なし（休みの人の分を折半した表）は使えない
   merged.noHundred = players === 3 && r.noHundred === true && !merged.northPaysTsumo;
-  if (merged.northPaysTsumo) merged.sanmaTsumo = 'loss';
+  if (merged.northPaysTsumo) {
+    merged.sanmaTsumo = 'loss';
+    // 休みの人も払うときの本場は4人打ちの選び方だけ。合わないもの（三麻の「ツモは各自1000点」など）は300点に直す
+    const ok = HONBA_OPTIONS[4].some((o) => o.ron === merged.honbaRon && o.tsumoEach === merged.honbaTsumoEach);
+    if (!ok) {
+      merged.honbaRon = HONBA_OPTIONS[4][0].ron;
+      merged.honbaTsumoEach = HONBA_OPTIONS[4][0].tsumoEach;
+    }
+  }
   merged.noHundredTable = r.noHundredTable === 2 ? 2 : 1;
   if (merged.noHundred) {
     // 100点棒なしは、ツモは折半、本場は1000点に固定

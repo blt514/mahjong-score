@@ -62,8 +62,10 @@ export function Seat({
   const result = state.ended ? finalResult(state) : null;
   const rank = result ? result.order.indexOf(seat) + 1 : null;
   const score = result ? result.scores[seat] : state.scores[seat];
-  const showHint = hint && !readOnly && !result && !out;
-  const diffs = showDiffs && !result && !showHint ? pointDiffs(state, seat) : null;
+  // 最初の入力までの案内。休みの席には案内を出さないが、案内が出ている間は点差も出さない（ほかの席とそろえる）
+  const hintPhase = hint && !readOnly && !result;
+  const showHint = hintPhase && !out;
+  const diffs = showDiffs && !result && !hintPhase ? pointDiffs(state, seat) : null;
   /** 下の席の人（自分）から見た、この席の人との差。プラスなら自分が上 */
   const mine = big && diffs && seat !== 0 && isActive(state, 0) ? state.scores[0] - state.scores[seat] : null;
   const flash = showDelta && delta !== 0;

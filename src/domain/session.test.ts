@@ -42,21 +42,21 @@ const finishedGame = (names: [string, string, string, string], scores: [number, 
 describe('局数・和了・放銃の数え方', () => {
   it('ロン・ツモ・流局はそれぞれ1局。ロンだけ放銃を数える', () => {
     const c = countStats([start(['A', 'B', 'C', 'D']), ron(1, { seat: 0, value: hf(1, 30) }), tsumo(2, hf(1, 30)), draw()]);
-    expect(c?.hands).toBe(3);
+    expect(c?.hands).toEqual([3, 3, 3, 3]);
     expect(c?.wins).toEqual([1, 0, 1, 0]);
     expect(c?.dealIns).toEqual([0, 1, 0, 0]);
   });
 
   it('ダブロンは和了2人に1回ずつ、放銃は1回', () => {
     const c = countStats([start(['A', 'B', 'C', 'D']), ron(2, { seat: 0, value: hf(1, 30) }, { seat: 3, value: hf(1, 30) })]);
-    expect(c?.hands).toBe(1);
+    expect(c?.hands).toEqual([1, 1, 1, 1]);
     expect(c?.wins).toEqual([1, 0, 0, 1]);
     expect(c?.dealIns).toEqual([0, 0, 1, 0]);
   });
 
   it('手動修正は局に数えない。終局後の出来事も数えない', () => {
     const c = countStats([...finishedGame(['A', 'B', 'C', 'D'], [40000, 30000, 20000, 10000]), draw(0)]);
-    expect(c?.hands).toBe(3);
+    expect(c?.hands).toEqual([3, 3, 3, 3]);
   });
 });
 

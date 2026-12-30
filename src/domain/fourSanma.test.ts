@@ -17,7 +17,7 @@ import { payment, type HandValue } from './score';
 import { parseShareView, shareView, toGameState } from './share';
 import { isValidEventList } from '../storage/validate';
 import { loadLastSetup, saveLastSetup, type KeyValueStore } from '../storage/persist';
-import { makeGameRecord } from './session';
+import { countStats, makeGameRecord } from './session';
 
 const hf = (han: number, fu: number): HandValue => ({ kind: 'hanfu', han, fu });
 const mangan: HandValue = { kind: 'limit', limit: 'mangan' };
@@ -191,6 +191,16 @@ describe('4人三麻 B：休みの人もツモで払う', () => {
     expect(describeEvent(before, tsumo(1, mangan))).toContain('2000/4000');
   });
 
+  it('本場が4人打ちの選び方にないときは、読み込むときに300点（ツモは各100点）に直す', () => {
+    const r = normalizeRules({ ...DEFAULT_FOUR_SANMA_RULES, northPaysTsumo: true, honbaRon: 1000, honbaTsumoEach: 1000 });
+    expect([r.honbaRon, r.honbaTsumoEach]).toEqual([300, 100]);
+    const kept = normalizeRules({ ...DEFAULT_FOUR_SANMA_RULES, northPaysTsumo: true, honbaRon: 1500, honbaTsumoEach: 500 });
+    expect([kept.honbaRon, kept.honbaTsumoEach]).toEqual([1500, 500]);
+    // 休みの人が払わないときは、三麻の本場のまま
+    const a = normalizeRules({ ...DEFAULT_FOUR_SANMA_RULES, noHundred: false, honbaRon: 1000, honbaTsumoEach: 1000 });
+    expect([a.honbaRon, a.honbaTsumoEach]).toEqual([1000, 1000]);
+  });
+
   it('100点棒なし・ツモ損なしは一緒に使えない（読み込むときに直す）', () => {
     const r = normalizeRules({ ...DEFAULT_FOUR_SANMA_RULES, ...B, noHundred: true, sanmaTsumo: 'split' });
     expect(r.noHundred).toBe(false);
@@ -254,6 +264,15 @@ describe('4人三麻：保存・観戦・成績', () => {
     const g = toGameState(parsed as Exclude<typeof parsed, null | 'version'>);
     expect(g.seats).toEqual([0, 1, 2, 3]);
     expect(roundLabel(g.roundIndex, g.seats.length)).toBe('東2局');
+  });
+
+  it('成績の局数は、その局で打った人だけ数える（休んだ局は数えない）', () => {
+    // 東1局は席3が休み、子のツモで東2局（席0が休み）、流局
+    const c = countStats([start(), tsumo(1, hf(1, 30)), draw()]);
+    expect(c?.hands).toEqual([1, 2, 2, 1]);
+    const rec = makeGameRecord([start({ tobi: false }), tsumo(1, hf(1, 30)), edit([50000, 40000, 30000, 20000], 7), draw()], 1);
+    // 南4局（席3が親、席2が休み）の流局：東1局は席0・1・2、南4局は席3・0・1
+    expect(rec?.results.map((r) => r.hands)).toEqual([2, 2, 1, 1]);
   });
 
   it('成績の記録に4人三麻の印が付き、4人分の順位が入る', () => {

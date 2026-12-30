@@ -1376,6 +1376,15 @@ h3 {
   border-style: dashed;
   opacity: 0.55;
 }
+.out-mark {
+  margin-left: 6px;
+  font-size: 0.8em;
+  font-weight: 700;
+  border: 1px solid var(--text-dim);
+  border-radius: 5px;
+  padding: 0 4px;
+  color: var(--text-dim);
+}
 .wind.out {
   font-size: min(4.5vmin, 16cqh);
   border: 1px solid var(--text-dim);

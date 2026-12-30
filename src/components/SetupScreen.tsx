@@ -13,6 +13,7 @@ import {
   type RestRule,
 } from '../domain/rotation';
 import {
+  DEFAULT_FOUR_SANMA_RULES,
   defaultRules,
   hasEmptySeat,
   HONBA_OPTIONS,
@@ -128,10 +129,18 @@ export function SetupScreen({
     if (m === 3 && dealerSeat === emptySeat) setDealerSeat(((emptySeat + 1) % 4) as Seat);
   };
 
-  /** 4人三麻の休みの人の払い。払うときは4人打ちと同じ払い方・本場になり、100点棒なしは使えない */
+  /**
+   * 4人三麻の休みの人の払い。払うときは4人打ちと同じ払い方・本場になり、100点棒なしは使えない。
+   * 払わないに戻したときは、4人三麻の初めの値（100点棒なし・ツモは折半・本場1000点）に戻す
+   */
   const setNorthPays = (pays: boolean) => {
-    const honba = pays ? HONBA_OPTIONS[4][0] : HONBA_OPTIONS[3][0];
-    setRules({ ...rules, northPaysTsumo: pays, noHundred: false, sanmaTsumo: pays ? 'loss' : rules.sanmaTsumo, honbaRon: honba.ron, honbaTsumoEach: honba.tsumoEach });
+    if (pays) {
+      const honba = HONBA_OPTIONS[4][0];
+      setRules({ ...rules, northPaysTsumo: true, noHundred: false, sanmaTsumo: 'loss', honbaRon: honba.ron, honbaTsumoEach: honba.tsumoEach });
+    } else {
+      const d = DEFAULT_FOUR_SANMA_RULES;
+      setRules({ ...rules, northPaysTsumo: false, noHundred: d.noHundred, sanmaTsumo: d.sanmaTsumo, honbaRon: d.honbaRon, honbaTsumoEach: d.honbaTsumoEach });
+    }
   };
 
   const chooseEmpty = (seat: Seat) => {
@@ -274,8 +283,8 @@ export function SetupScreen({
               >
                 <div className="setup-seat-head">
                   <span className="setup-pos">
-                    {POS_LABEL[i]}の席{isEmpty ? '（空席）' : windOf(seat) && `・${windOf(seat)}`}
-                    {mode === 'four' && windOf(seat) === '北' && '（休み）'}
+                    {POS_LABEL[i]}の席
+                    {isEmpty ? '（空席）' : mode === 'four' && windOf(seat) === '北' ? '・休み' : windOf(seat) && `・${windOf(seat)}`}
                     {flashSeats.includes(seat) && <span className="flash-mark"> ↻</span>}
                   </span>
                   {!isEmpty && (
@@ -448,7 +457,7 @@ export function SetupScreen({
           )}
           {rules.fourPlayerSanma && (
             <label>
-              <span>休みの人の払い</span>
+              <span>休みの払い</span>
               <select value={northPay ? 'pay' : 'none'} onChange={(e) => setNorthPays(e.target.value === 'pay')}>
                 <option value="none">払わない（点数は動かない）</option>
                 <option value="pay">ツモのときは子として払う</option>

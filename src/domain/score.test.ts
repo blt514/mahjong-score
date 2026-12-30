@@ -3,8 +3,8 @@ import {
   limitTier,
   FU_LIST,
   hanfuOptions,
-  hanemanOptions,
   hanTabOptions,
+  limitOptions,
   handValueLabel,
   noHundredOptions,
   isValidHanFu,
@@ -139,11 +139,12 @@ describe('翻のタブと跳満〜のタブ', () => {
       expect(hanTabOptions(han, 'ron', false, noKiriage).every((o) => o.value.kind === 'hanfu')).toBe(true);
     }
   });
-  it('跳満〜のタブは跳満から始まり、満貫がない', () => {
-    const opts = hanemanOptions('ron', false, noKiriage);
-    expect(opts).toHaveLength(6);
-    expect(opts[0].value).toEqual({ kind: 'limit', limit: 'haneman' });
-    expect(opts.some((o) => o.value.kind === 'limit' && o.value.limit === 'mangan')).toBe(false);
+  it('満貫〜のタブは満貫から始まる（4翻のタブの満貫と同じ額）', () => {
+    const opts = limitOptions('ron', false, noKiriage);
+    expect(opts).toHaveLength(7);
+    expect(opts[0].value).toEqual({ kind: 'limit', limit: 'mangan' });
+    expect(opts[0].paymentText).toBe(hanTabOptions(4, 'ron', false, noKiriage).at(-1)!.paymentText);
+    expect(opts[1].value).toEqual({ kind: 'limit', limit: 'haneman' });
   });
 });
 
